@@ -254,6 +254,63 @@ namespace TherapieTerminPlaner
             command.ExecuteNonQuery();
         }
 
+        internal int PromoteExpiredCallbackWaits(DateTime now, int waitDays)
+        {
+            DateTime cutoff = now.AddDays(-Math.Clamp(waitDays, 1, 365));
+            using SqliteConnection connection = OpenConnection();
+            using SqliteTransaction transaction = connection.BeginTransaction();
+            using SqliteCommand find = connection.CreateCommand();
+            find.Transaction = transaction;
+            find.CommandText = """
+                SELECT Id, PracticeId, CreatedAt, Description, PhoneGuideNote
+                FROM Tasks
+                WHERE Type = $waitingType AND Status = $waiting AND CreatedAt <= $cutoff;
+                """;
+            find.Parameters.AddWithValue("$waitingType", PracticeTaskTypes.AwaitPracticeCall);
+            find.Parameters.AddWithValue("$waiting", PracticeTaskStatus.Waiting);
+            find.Parameters.AddWithValue("$cutoff", FormatDateTime(cutoff));
+            List<(string Id, string PracticeId, DateTime Since, string Description, string SavedNote)> expired = [];
+            using (SqliteDataReader reader = find.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    if (ReadNullableDateTime(reader, "CreatedAt") is { } since)
+                        expired.Add((reader.GetString(0), reader.GetString(1), since, reader.GetString(3), reader.GetString(4)));
+                }
+            }
+            foreach (var task in expired)
+            {
+                string description = CallbackWaitWorkflow.Describe(task.Since, CallbackWaitWorkflow.Deadline(task.Since, waitDays));
+                string note = string.Join("\r\n\r\n", new[] { description, task.Description.Trim(), task.SavedNote.Trim() }
+                    .Where(text => text.Length > 0).Distinct(StringComparer.Ordinal));
+                using SqliteCommand update = connection.CreateCommand();
+                update.Transaction = transaction;
+                update.CommandText = """
+                    UPDATE Tasks
+                    SET Type = $type, Title = 'Telefonischer Rückruf', Description = $description, Status = $open,
+                        DueAt = $due, Channel = 'Telefon', PriorityBase = 75, PriorityComputed = 85, DisplayLane = 4,
+                        ColorKey = 'PhoneCallback', IsAutomated = 0, IsFollowUp = 1, Source = $source, PhoneGuideNote = $note
+                    WHERE Id = $id;
+
+                    UPDATE Practices
+                    SET NaechsteAktion = 'Telefonischer Rückruf', WiedervorlageAm = $dateText, UpdatedAt = CURRENT_TIMESTAMP
+                    WHERE Id = $practiceId AND NaechsteAktion = 'Auf Rückruf warten';
+                    """;
+                update.Parameters.AddWithValue("$type", PracticeTaskTypes.PhoneCallback);
+                update.Parameters.AddWithValue("$description", description);
+                update.Parameters.AddWithValue("$open", PracticeTaskStatus.Open);
+                update.Parameters.AddWithValue("$due", FormatDate(now));
+                update.Parameters.AddWithValue("$source", CallbackWaitWorkflow.ExpiredSource);
+                update.Parameters.AddWithValue("$note", note);
+                update.Parameters.AddWithValue("$id", task.Id);
+                update.Parameters.AddWithValue("$practiceId", task.PracticeId);
+                update.Parameters.AddWithValue("$dateText", DateTextFormatter.FormatDate(now));
+                update.ExecuteNonQuery();
+            }
+            transaction.Commit();
+            return expired.Count;
+        }
+
         internal string LoadPhoneGuideNote(string taskId)
         {
             using SqliteConnection connection = OpenConnection();
@@ -365,7 +422,17 @@ namespace TherapieTerminPlaner
             }
         }
 
-        internal void CompleteDocumentDispatch(PracticeTask task, string dispatch, PracticeTask? postalReminder)
+        internal void CompleteDocumentDispatch(PracticeTask task, string dispatch, PracticeTask? followUp) =>
+            CompleteDispatch(task, dispatch, followUp == null ? [] : [followUp]);
+
+        internal void CompleteDispatch(PracticeTask task, string dispatch, IReadOnlyList<PracticeTask> followUps) =>
+            CompleteTask(task, dispatch, followUps, null);
+
+        internal void CompletePhoneCallback(PracticeTask task, PhoneCallbackCompletion result) =>
+            CompleteTask(task, "", result.FollowUps, result);
+
+        private void CompleteTask(PracticeTask task, string dispatch, IReadOnlyList<PracticeTask> followUps,
+            PhoneCallbackCompletion? phoneResult)
         {
             using SqliteConnection connection = OpenConnection();
             using SqliteTransaction transaction = connection.BeginTransaction();
@@ -384,11 +451,79 @@ namespace TherapieTerminPlaner
             {
                 throw new InvalidOperationException("Die Aufgabe wurde inzwischen geändert. Öffne sie erneut.");
             }
-            if (postalReminder != null)
+            foreach (PracticeTask followUp in followUps)
             {
-                WriteTask(connection, postalReminder, false, transaction);
+                if (phoneResult?.WaitingTime != null &&
+                    followUp.Type is PracticeTaskTypes.FollowUpWaitingList or PracticeTaskTypes.PhoneCallback)
+                {
+                    if (!RescheduleWaitingListFollowUp(connection, transaction, followUp))
+                    {
+                        WriteTask(connection, followUp, false, transaction);
+                    }
+                    continue;
+                }
+                bool onlyIfNew = phoneResult != null || followUp.Type is PracticeTaskTypes.SendDocuments or PracticeTaskTypes.PhoneCallback;
+                WriteTask(connection, followUp, onlyIfNew, transaction);
+            }
+            if (phoneResult != null)
+            {
+                RecordPhoneCallbackResult(connection, transaction, task.PracticeId, phoneResult);
             }
             transaction.Commit();
+        }
+
+        private static bool RescheduleWaitingListFollowUp(SqliteConnection connection, SqliteTransaction transaction, PracticeTask followUp)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE Tasks
+                SET DueAt = $due, Description = $description, PriorityComputed = PriorityBase + $dueBonus
+                WHERE Id = (
+                    SELECT Id FROM Tasks
+                    WHERE PracticeId = $practiceId AND Type = $type AND Title = $title
+                      AND Status NOT IN ('Erledigt', 'Abgebrochen')
+                    ORDER BY CreatedAt, Id
+                    LIMIT 1
+                );
+                """;
+            command.Parameters.AddWithValue("$due", FormatDate(followUp.DueAt!.Value));
+            command.Parameters.AddWithValue("$description", followUp.Description);
+            command.Parameters.AddWithValue("$dueBonus", CalculatePriority(followUp) - followUp.PriorityBase);
+            command.Parameters.AddWithValue("$practiceId", followUp.PracticeId);
+            command.Parameters.AddWithValue("$type", followUp.Type);
+            command.Parameters.AddWithValue("$title", followUp.Title);
+            return command.ExecuteNonQuery() != 0;
+        }
+
+        private static void RecordPhoneCallbackResult(SqliteConnection connection, SqliteTransaction transaction,
+            string practiceId, PhoneCallbackCompletion result)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE Practices
+                SET Status = COALESCE($status, Status),
+                    NaechsteAktion = $next,
+                    WiedervorlageAm = $due,
+                    WartezeitOderTermin = COALESCE($waitingOrAppointment, WartezeitOderTermin),
+                    Notizen = CASE WHEN trim(Notizen) = '' THEN $note ELSE Notizen || char(13, 10, 13, 10) || $note END,
+                    UpdatedAt = CURRENT_TIMESTAMP
+                WHERE Id = $practiceId;
+                """;
+            PracticeTask? next = result.FollowUps.FirstOrDefault();
+            command.Parameters.AddWithValue("$status", (object?)result.Status ?? DBNull.Value);
+            command.Parameters.AddWithValue("$next", next?.Title ?? result.NextAction);
+            command.Parameters.AddWithValue("$due", next?.DueAt is { } due ? DateTextFormatter.FormatDate(due) : "");
+            string? waitingOrAppointment = next is { Type: PracticeTaskTypes.AttendAppointment, DueAt: { } appointment }
+                ? $"{appointment:dd.MM.yyyy HH:mm}" : result.WaitingTime;
+            command.Parameters.AddWithValue("$waitingOrAppointment", (object?)waitingOrAppointment ?? DBNull.Value);
+            command.Parameters.AddWithValue("$note", result.Note);
+            command.Parameters.AddWithValue("$practiceId", practiceId);
+            if (command.ExecuteNonQuery() != 1)
+            {
+                throw new InvalidOperationException("Die Praxis für diesen Rückruf ist nicht mehr vorhanden.");
+            }
         }
 
         public void Save(PracticeTask task) => WriteTask(task, onlyIfNew: false);

@@ -20,6 +20,7 @@ namespace TherapieTerminPlaner
         internal HelpTopic CurrentHelpTopic => tabSettings.SelectedTab?.Text switch
         {
             "Debug" => HelpTopic.Data,
+            "Ablauf" => HelpTopic.WorkflowSettings,
             "Mailvorlagen" => HelpTopic.FirstContactMail,
             _ => HelpTopic.MailSettings
         };
@@ -170,6 +171,7 @@ namespace TherapieTerminPlaner
             numPauseUncheckedFirstContactMailDays.Value = ClampDays(_settings.Workflow.PauseUncheckedFirstContactMailDays);
             numPauseUncheckedMailFollowUpDays.Value = ClampDays(_settings.Workflow.PauseUncheckedMailFollowUpDays);
             numPhoneRetryDays.Value = ClampDays(_settings.Workflow.PhoneRetryDays);
+            numCallbackWaitDays.Value = ClampDays(_settings.Workflow.CallbackWaitDays);
             chkCheckMailOnStartup.Checked = _settings.Workflow.CheckMailOnStartup;
             numMailCheckIntervalMinutes.Value = Math.Clamp(_settings.Workflow.MailCheckIntervalMinutes, 0, 1440);
             txtDefaultAttachmentFolderPath.Text = _settings.Workflow.DefaultAttachmentFolderPath;
@@ -182,6 +184,8 @@ namespace TherapieTerminPlaner
             chkEnableClinicSources.Checked = _settings.OnlineSearch.EnableClinicSources;
             chkShowOnlineSearchDebug.Checked = _settings.OnlineSearch.ShowDebugPanel;
             chkShowMailDebug.Checked = _settings.ShowMailDebugWindow;
+            chkShowClearTaskListButton.Checked = _settings.ShowClearTaskListButton;
+            chkUsePrivateUpdateChannel.Checked = _settings.UsePrivateUpdateChannel;
             chkDebugElevenSixteenSearch.Checked = _settings.OnlineSearch.DebugElevenSixteenSearch;
             chkDebugOpenStreetMapSearch.Checked = _settings.OnlineSearch.DebugOpenStreetMapSearch;
             chkDebugWebSearch.Checked = _settings.OnlineSearch.DebugWebSearch;
@@ -235,6 +239,7 @@ namespace TherapieTerminPlaner
             _settings.Workflow.PauseUncheckedFirstContactMailDays = (int)numPauseUncheckedFirstContactMailDays.Value;
             _settings.Workflow.PauseUncheckedMailFollowUpDays = (int)numPauseUncheckedMailFollowUpDays.Value;
             _settings.Workflow.PhoneRetryDays = (int)numPhoneRetryDays.Value;
+            _settings.Workflow.CallbackWaitDays = (int)numCallbackWaitDays.Value;
             _settings.Workflow.CheckMailOnStartup = chkCheckMailOnStartup.Checked;
             _settings.Workflow.MailCheckIntervalMinutes = (int)numMailCheckIntervalMinutes.Value;
             _settings.Workflow.DefaultAttachmentFolderPath = txtDefaultAttachmentFolderPath.Text.Trim();
@@ -247,6 +252,8 @@ namespace TherapieTerminPlaner
             _settings.OnlineSearch.EnableClinicSources = chkEnableClinicSources.Checked;
             _settings.OnlineSearch.ShowDebugPanel = chkShowOnlineSearchDebug.Checked;
             _settings.ShowMailDebugWindow = chkShowMailDebug.Checked;
+            _settings.ShowClearTaskListButton = chkShowClearTaskListButton.Checked;
+            _settings.UsePrivateUpdateChannel = chkUsePrivateUpdateChannel.Checked;
             _settings.OnlineSearch.DebugElevenSixteenSearch = chkDebugElevenSixteenSearch.Checked;
             _settings.OnlineSearch.DebugOpenStreetMapSearch = chkDebugOpenStreetMapSearch.Checked;
             _settings.OnlineSearch.DebugWebSearch = chkDebugWebSearch.Checked;

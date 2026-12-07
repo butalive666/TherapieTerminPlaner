@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -80,7 +80,7 @@ namespace TherapieTerminPlaner
             InitializeMailAutomation();
 
             LoadWorkflowSettings();
-            ApplyMailDebugSettings(LoadAppSettings().ShowMailDebugWindow, openWindow: false);
+            ApplyDebugSettings(openWindow: false);
             Shown += (_, _) => ShowMailDebugWindow();
             LoadPracticesOnStartup();
             EnsureInitialTasksForAllPractices();
@@ -108,8 +108,11 @@ namespace TherapieTerminPlaner
             FormClosed += (_, _) => MailDiagnostics.SetEnabled(false);
         }
 
-        private void ApplyMailDebugSettings(bool enabled, bool openWindow)
+        private void ApplyDebugSettings(bool openWindow)
         {
+            AppSettings settings = LoadAppSettings();
+            taskDashboard.ShowClearListButton(settings.ShowClearTaskListButton);
+            bool enabled = settings.ShowMailDebugWindow;
             bool changed = enabled != MailDiagnostics.IsEnabled;
             MailDiagnostics.SetEnabled(enabled);
             btnMailDebug.Visible = enabled;
@@ -259,14 +262,17 @@ namespace TherapieTerminPlaner
                 return;
             }
 
-            PracticeEntry? practice = _practices.FirstOrDefault(entry =>
-                string.Equals(NormalizeEmailAddress(entry.Email), sender?.Address, StringComparison.OrdinalIgnoreCase));
             try
             {
+                string fromAddress = sender?.Address ?? "";
+                string body = _mailService.GetReadableMailBody(message);
+                PracticeMailMatcher matcher = new(_practices, _mailHistoryStore.Load(), LoadAppSettings().Mail);
+                PracticeEntry? practice = matcher.FindRecordedPractice(message.MessageId) ??
+                    matcher.Find(message, fromAddress, body, PracticeMailMatcher.IsDeliveryReport(message, fromAddress))?.Practice;
                 MailHistoryEntry source = new()
                 {
                     Subject = message.Subject ?? "",
-                    BodyText = _mailService.GetReadableMailBody(message),
+                    BodyText = body,
                     SourceMessageId = message.MessageId ?? ""
                 };
                 using MailReplyDraftForm form = new(practice, source, recipient.Address);
@@ -352,17 +358,17 @@ namespace TherapieTerminPlaner
             MailSettings mailSettings, string password, CancellationToken cancellationToken = default)
         {
             List<MailInboxMessage> messages = new();
-            Dictionary<string, PracticeEntry> contactedPracticesByEmail = BuildContactedPracticesByEmail();
+            List<MailHistoryEntry> history = _mailHistoryStore.Load();
+            PracticeMailMatcher matcher = new(_practices, history, mailSettings);
             DateTimeOffset? mailCutoff = LocalDataReset.ReadMailCutoff();
 
-            MailDiagnostics.Write(MailDebugArea.Empfang,
-                $"Neue Mails abrufen – {contactedPracticesByEmail.Count} kontaktierte Praxisadresse(n) bekannt.");
+            MailDiagnostics.Write(MailDebugArea.Empfang, "Neue Mails abrufen und mit dem Praxisverlauf abgleichen.");
 
             HashSet<string> loadedMessageIds = new(StringComparer.OrdinalIgnoreCase);
             HashSet<string> loadedImapUids = new(StringComparer.OrdinalIgnoreCase);
             HashSet<string> loadedFingerprints = new(StringComparer.OrdinalIgnoreCase);
 
-            foreach (MailHistoryEntry historyEntry in _mailHistoryStore.Load())
+            foreach (MailHistoryEntry historyEntry in history)
             {
                 if (!string.Equals(historyEntry.Direction, "Eingehend", StringComparison.OrdinalIgnoreCase))
                 {
@@ -412,19 +418,11 @@ namespace TherapieTerminPlaner
                 }
                 MailboxAddress? fromMailbox = summary.Envelope?.From.Mailboxes.FirstOrDefault();
                 string fromAddress = fromMailbox?.Address?.Trim() ?? "";
-                string normalizedFromAddress = NormalizeEmailAddress(fromAddress);
-
-                bool isFromContactedPractice =
-                    !string.IsNullOrWhiteSpace(normalizedFromAddress) &&
-                    contactedPracticesByEmail.ContainsKey(normalizedFromAddress);
-
-                bool isLikelyDeliveryStatusMessage = IsLikelyDeliveryStatusMessage(fromAddress, summary.Envelope?.Subject ?? "");
 
                 string messageId = summary.Envelope?.MessageId ?? "";
                 string imapUid = $"{mailSettings.ImapHost}:{mailSettings.ImapPort}|{mailSettings.UserName}|" +
                     $"{imapClient.Inbox.UidValidity}:{summary.UniqueId.Id}";
                 string subject = summary.Envelope?.Subject ?? "";
-                string dateText = GetMailSummaryDateText(summary);
                 string dateSortTimestamp = GetMailSummarySortTimestamp(summary);
                 string sourceFingerprint = BuildMailFingerprint(fromAddress, subject, dateSortTimestamp);
 
@@ -442,29 +440,23 @@ namespace TherapieTerminPlaner
 
                 using MimeMessage message = await imapClient.Inbox.GetMessageAsync(summary.UniqueId, cancellationToken);
                 MailboxAddress? loadedFromMailbox = message.From.Mailboxes.FirstOrDefault();
+                string loadedFromAddress = loadedFromMailbox?.Address ?? fromAddress;
 
                 string loadedMessageId = message.MessageId ?? messageId;
                 string loadedDateText = DateTextFormatter.FormatDate(message.Date.LocalDateTime);
                 string loadedSortTimestamp = DateTextFormatter.FormatSortTimestamp(message.Date.LocalDateTime);
                 string loadedBodyText = GetReadableMailBody(message);
                 string loadedFingerprint = BuildMailFingerprint(
-                    loadedFromMailbox?.Address ?? fromAddress,
+                    loadedFromAddress,
                     message.Subject ?? subject,
                     loadedSortTimestamp
                 );
 
-                bool canAssignToPractice = isFromContactedPractice;
-                if (!canAssignToPractice && isLikelyDeliveryStatusMessage)
-                {
-                    canAssignToPractice = TryFindContactedPracticeReferencedInMail(
-                        message.Subject ?? subject, loadedBodyText, contactedPracticesByEmail, out _);
-                    if (!canAssignToPractice) unassignedDeliveryReports++;
-                }
+                bool deliveryReport = PracticeMailMatcher.IsDeliveryReport(message, loadedFromAddress);
                 MailInboxMessage inboxMessage = new()
                 {
-                    CanAssignToPractice = canAssignToPractice,
                     FromName = loadedFromMailbox?.Name ?? fromMailbox?.Name ?? "",
-                    FromAddress = loadedFromMailbox?.Address ?? fromAddress,
+                    FromAddress = loadedFromAddress,
                     Subject = message.Subject ?? "",
                     DateText = loadedDateText,
                     SortTimestamp = loadedSortTimestamp,
@@ -474,20 +466,12 @@ namespace TherapieTerminPlaner
                     SourceFingerprint = loadedFingerprint
                 };
 
-                if (message.Attachments.Any() && FindPossiblePracticeForMail(inboxMessage) is { } documentPractice &&
-                    !string.Equals(documentPractice.Status, "Archiv", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(NormalizeEmailAddress(documentPractice.Email), NormalizeEmailAddress(inboxMessage.FromAddress),
-                        StringComparison.OrdinalIgnoreCase))
+                await AssignIncomingMailToPracticeAsync(matcher, message, inboxMessage, deliveryReport, cancellationToken);
+                if (inboxMessage.PracticeId.Length == 0)
                 {
-                    List<SavedPracticeAttachment> attachments = await Task.Run(
-                        () => PracticeAttachmentStore.Save(message, documentPractice, cancellationToken), cancellationToken);
-                    inboxMessage.AttachmentPaths = attachments.Select(attachment => attachment.Path)
-                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                    inboxMessage.AttachmentFileNames = attachments.Select(attachment => attachment.FileName).ToList();
-                    inboxMessage.CanAssignToPractice |= attachments.Count > 0;
+                    unrelated++;
+                    if (deliveryReport) unassignedDeliveryReports++;
                 }
-
-                if (!inboxMessage.CanAssignToPractice) unrelated++;
                 messages.Add(inboxMessage);
                 MailDiagnostics.Write(MailDebugArea.Empfang,
                     $"Zur Auswertung geladen – UID {summary.UniqueId.Id}, {inboxMessage.FromAddress} – " +
@@ -505,49 +489,24 @@ namespace TherapieTerminPlaner
             return messages;
         }
 
-        private Dictionary<string, PracticeEntry> BuildContactedPracticesByEmail()
+        private static async Task AssignIncomingMailToPracticeAsync(PracticeMailMatcher matcher, MimeMessage message,
+            MailInboxMessage inboxMessage, bool deliveryReport, CancellationToken cancellationToken)
         {
-            Dictionary<string, PracticeEntry> practicesByEmail = new(StringComparer.OrdinalIgnoreCase);
-            List<MailHistoryEntry> historyEntries = _mailHistoryStore.Load();
+            PracticeMailMatch? match = matcher.Find(message, inboxMessage.FromAddress, inboxMessage.BodyText, deliveryReport);
+            if (match == null || string.Equals(match.Practice.Status, "Archiv", StringComparison.OrdinalIgnoreCase)) return;
 
-            foreach (PracticeEntry practice in _practices)
+            if (!deliveryReport && message.Attachments.Any())
             {
-                string normalizedEmail = NormalizeEmailAddress(practice.Email);
-
-                if (string.IsNullOrWhiteSpace(normalizedEmail))
-                {
-                    continue;
-                }
-
-                bool hasBeenContacted =
-                    !string.IsNullOrWhiteSpace(practice.ErsteAnfrageAm) ||
-                    !string.IsNullOrWhiteSpace(practice.LetzteAnfrageAm) ||
-                    historyEntries.Any(entry =>
-                        string.Equals(entry.Direction, "Ausgehend", StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(entry.PracticeKey, MailHistoryStore.CreatePracticeKey(practice), StringComparison.OrdinalIgnoreCase));
-
-                if (hasBeenContacted)
-                {
-                    practicesByEmail[normalizedEmail] = practice;
-                }
+                List<SavedPracticeAttachment> attachments = await Task.Run(
+                    () => PracticeAttachmentStore.Save(message, match.Practice, cancellationToken), cancellationToken);
+                inboxMessage.AttachmentPaths = attachments.Select(attachment => attachment.Path)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                inboxMessage.AttachmentFileNames = attachments.Select(attachment => attachment.FileName).ToList();
             }
 
-            return practicesByEmail;
-        }
-
-        private string GetMailSummaryDateText(IMessageSummary summary)
-        {
-            if (summary.Envelope?.Date != null)
-            {
-                return DateTextFormatter.FormatDate(summary.Envelope.Date.Value.LocalDateTime);
-            }
-
-            if (summary.InternalDate != null)
-            {
-                return DateTextFormatter.FormatDate(summary.InternalDate.Value.LocalDateTime);
-            }
-
-            return "";
+            if (match.RequiresAttachment && inboxMessage.AttachmentPaths.Count == 0) return;
+            inboxMessage.PracticeId = match.Practice.Id;
+            if (!deliveryReport) matcher.RememberIncoming(inboxMessage.MessageId, inboxMessage.FromAddress, match.Practice);
         }
 
         private string GetMailSummarySortTimestamp(IMessageSummary summary)
@@ -590,49 +549,6 @@ namespace TherapieTerminPlaner
             }
 
             return value.Trim().ToLowerInvariant();
-        }
-
-        private bool TryFindContactedPracticeReferencedInMail(
-            string subject,
-            string bodyText,
-            Dictionary<string, PracticeEntry> contactedPracticesByEmail,
-            out PracticeEntry? practice)
-        {
-            string searchableText = ((subject ?? "") + "\n" + (bodyText ?? "")).ToLowerInvariant();
-
-            foreach (KeyValuePair<string, PracticeEntry> contactedPractice in contactedPracticesByEmail)
-            {
-                if (!string.IsNullOrWhiteSpace(contactedPractice.Key) &&
-                    searchableText.Contains(contactedPractice.Key.ToLowerInvariant()))
-                {
-                    practice = contactedPractice.Value;
-                    return true;
-                }
-            }
-
-            practice = null;
-            return false;
-        }
-
-        private bool IsLikelyDeliveryStatusMessage(string fromAddress, string subject)
-        {
-            string normalizedFrom = NormalizeEmailAddress(fromAddress);
-            string normalizedSubject = (subject ?? "").Trim().ToLowerInvariant();
-
-            bool deliverySender =
-                normalizedFrom.Contains("mailer-daemon") ||
-                normalizedFrom.Contains("postmaster") ||
-                normalizedFrom.Contains("mail delivery") ||
-                normalizedFrom.Contains("delivery-status");
-
-            bool deliverySubject =
-                normalizedSubject.Contains("undelivered") ||
-                normalizedSubject.Contains("unzustellbar") ||
-                normalizedSubject.Contains("delivery status") ||
-                normalizedSubject.Contains("mail delivery failed") ||
-                normalizedSubject.Contains("zustellung fehlgeschlagen");
-
-            return deliverySender && deliverySubject;
         }
 
         private string BuildMailFingerprint(string fromAddress, string subject, string dateText)
@@ -702,7 +618,8 @@ namespace TherapieTerminPlaner
             foreach (MailInboxMessage mail in fetchedMessages.OrderBy(mail =>
                          DateTextFormatter.ParseSortTimestamp(mail.SortTimestamp) ?? MailActionRecognition.GetMailDate(mail)))
             {
-                PracticeEntry? practice = mail.CanAssignToPractice ? FindPossiblePracticeForMail(mail) : null;
+                PracticeEntry? practice = mail.PracticeId.Length == 0 ? null : _practices.FirstOrDefault(entry =>
+                    string.Equals(entry.Id, mail.PracticeId, StringComparison.OrdinalIgnoreCase));
                 if (string.Equals(practice?.Status, "Archiv", StringComparison.OrdinalIgnoreCase)) practice = null;
 
                 string identity = !string.IsNullOrWhiteSpace(mail.MessageId) ? mail.MessageId :
@@ -859,54 +776,6 @@ namespace TherapieTerminPlaner
             static DateTime GetHistoryDate(MailHistoryEntry entry) =>
                 DateTextFormatter.ParseSortTimestamp(entry.SortTimestamp) ??
                 MailActionRecognition.GetMailDate(new MailInboxMessage { DateText = entry.SentOrReceivedAt });
-        }
-
-        private PracticeEntry? FindPossiblePracticeForMail(MailInboxMessage mail)
-        {
-            string fromAddress = (mail.FromAddress ?? "").Trim().ToLowerInvariant();
-
-            if (!string.IsNullOrWhiteSpace(fromAddress))
-            {
-                List<PracticeEntry> emailMatches = _practices
-                    .Where(practice =>
-                        !string.IsNullOrWhiteSpace(practice.Email) &&
-                        practice.Email.Trim().Equals(fromAddress, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                if (emailMatches.Count == 1)
-                {
-                    return emailMatches[0];
-                }
-            }
-
-            string searchableMailText =
-                ((mail.Subject ?? "") + "\n" + (mail.BodyText ?? "")).ToLowerInvariant();
-
-            List<PracticeEntry> referencedEmailMatches = _practices
-                .Where(practice =>
-                    !string.IsNullOrWhiteSpace(practice.Email) &&
-                    searchableMailText.Contains(practice.Email.Trim().ToLowerInvariant()))
-                .Take(2)
-                .ToList();
-
-            if (referencedEmailMatches.Count == 1)
-            {
-                return referencedEmailMatches[0];
-            }
-
-            List<PracticeEntry> nameMatches = _practices
-                .Where(practice =>
-                    !string.IsNullOrWhiteSpace(practice.Name) &&
-                    searchableMailText.Contains(practice.Name.Trim().ToLowerInvariant()))
-                .Take(2)
-                .ToList();
-
-            if (nameMatches.Count == 1)
-            {
-                return nameMatches[0];
-            }
-
-            return null;
         }
 
         private string BuildMailCheckSummary(List<MailInboxMessage> fetchedMessages)
@@ -1745,15 +1614,32 @@ namespace TherapieTerminPlaner
             OpenPracticeDetails(selectedPractice);
         }
 
-        private void OpenPracticeDetails(PracticeEntry selectedPractice)
+        private void OpenPracticeForTask(PracticeTask task)
         {
-            using PracticeDetailsForm form = new(selectedPractice);
+            PracticeEntry? practice = _practiceDataStore.LoadPractices().FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, task.PracticeId, StringComparison.OrdinalIgnoreCase));
+            if (practice != null)
+            {
+                OpenPracticeDetails(practice, task);
+                return;
+            }
+
+            MessageBox.Show(this, "Zu dieser Aufgabe ist keine Praxis verfügbar.", "Praxisdetails",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void OpenPracticeDetails(PracticeEntry selectedPractice, PracticeTask? task = null)
+        {
+            using PracticeDetailsForm form = new(selectedPractice, task);
             DialogResult result = form.ShowDialog(this);
 
             if (result == DialogResult.OK)
             {
                 selectedPractice.Prioritaet = CalculatePriority(selectedPractice);
-                SavePracticesNow();
+                _practiceDataStore.SavePractices([selectedPractice]);
+                LoadPracticesOnStartup();
+                RefreshTaskViews();
+                tabWorkspace.TabPages["Rohdaten"]?.Controls.OfType<RawDataControl>().FirstOrDefault()?.LoadData();
             }
 
             RefreshVisiblePracticeList();
@@ -1766,7 +1652,7 @@ namespace TherapieTerminPlaner
             foreach (DataGridViewRow row in dgvPractices.Rows)
             {
                 if (row.DataBoundItem is PracticeEntry practice &&
-                    ReferenceEquals(practice, practiceToSelect))
+                    string.Equals(practice.Id, practiceToSelect.Id, StringComparison.OrdinalIgnoreCase))
                 {
                     row.Selected = true;
                     dgvPractices.CurrentCell = row.Cells[0];
@@ -2119,6 +2005,7 @@ namespace TherapieTerminPlaner
                 LoadPracticesOnStartup();
                 EnsureInitialTasksForAllPractices();
                 RefreshTaskViews();
+                RefreshMailActions();
             };
             page.Controls.Add(control);
             return control;
@@ -2138,7 +2025,8 @@ namespace TherapieTerminPlaner
                 TopLevel = false,
                 FormBorderStyle = FormBorderStyle.None,
                 Dock = DockStyle.Fill,
-                ResetLocalDataAsync = ResetLocalDataAsync
+                ResetLocalDataAsync = ResetLocalDataAsync,
+                RestartForUpdate = RestartForUpdate
             };
 
             form.FormClosed += (_, _) =>
@@ -2146,7 +2034,8 @@ namespace TherapieTerminPlaner
                 LoadWorkflowSettings();
                 if (form.DialogResult == DialogResult.OK)
                 {
-                    ApplyMailDebugSettings(LoadAppSettings().ShowMailDebugWindow, openWindow: true);
+                    dashboardOverview.RefreshExpiredCallbacks();
+                    ApplyDebugSettings(openWindow: true);
                     _mailInbox.ResetMailbox();
                     ConfigureMailPolling();
                     _outboxRetryAfter = DateTime.MinValue;
@@ -2162,6 +2051,18 @@ namespace TherapieTerminPlaner
 
             page.Controls.Add(form);
             form.Show();
+        }
+
+        internal UpdateInstallation? PendingUpdate { get; private set; }
+
+        private bool RestartForUpdate(UpdateInstallation update)
+        {
+            PendingUpdate = update;
+            Close();
+            if (IsDisposed) return true;
+
+            PendingUpdate = null;
+            return false;
         }
 
         private TabPage OpenOrSelectTab(string key, string title)
@@ -2189,29 +2090,38 @@ namespace TherapieTerminPlaner
         private void tabWorkspace_DrawItem(object? sender, DrawItemEventArgs e)
         {
             TabPage page = tabWorkspace.TabPages[e.Index];
-            Rectangle bounds = e.Bounds;
             bool selected = e.Index == tabWorkspace.SelectedIndex;
+            Rectangle bounds = Rectangle.Inflate(e.Bounds, -3, -3);
 
-            using SolidBrush backgroundBrush = new(selected ? SystemColors.Window : SystemColors.Control);
+            using SolidBrush backgroundBrush = new(selected ? Color.FromArgb(230, 240, 253) : SystemColors.Window);
             e.Graphics.FillRectangle(backgroundBrush, bounds);
+            using Pen border = new(selected ? Color.FromArgb(79, 119, 196) : Color.FromArgb(205, 205, 205));
+            e.Graphics.DrawRectangle(border, bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+            using SolidBrush accent = new(selected ? border.Color : Color.FromArgb(177, 194, 219));
+            e.Graphics.FillRectangle(accent, bounds.X + 1, bounds.Y + 1, 6, bounds.Height - 2);
 
             string title = page.Text;
             bool closeable = IsClosableWorkspaceTab(page);
             Rectangle textBounds = closeable
-                ? new Rectangle(bounds.Left + 8, bounds.Top + 3, bounds.Width - 28, bounds.Height - 6)
-                : new Rectangle(bounds.Left + 8, bounds.Top + 3, bounds.Width - 12, bounds.Height - 6);
+                ? new Rectangle(bounds.Left + 13, bounds.Top + 3, bounds.Width - 40, bounds.Height - 6)
+                : new Rectangle(bounds.Left + 13, bounds.Top + 3, bounds.Width - 20, bounds.Height - 6);
 
-            TextRenderer.DrawText(e.Graphics, title, Font, textBounds, SystemColors.ControlText, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            using Font titleFont = new(Font, selected ? FontStyle.Bold : FontStyle.Regular);
+            TextRenderer.DrawText(e.Graphics, title, titleFont, textBounds, SystemColors.ControlText,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
             if (closeable)
             {
-                Rectangle closeBounds = GetTabCloseBounds(bounds);
-                TextRenderer.DrawText(e.Graphics, "x", Font, closeBounds, SystemColors.ControlDarkDark, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                Rectangle closeBounds = GetTabCloseBounds(e.Bounds);
+                TextRenderer.DrawText(e.Graphics, "×", Font, closeBounds, SystemColors.ControlDarkDark,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
+            if (selected && tabWorkspace.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -3));
         }
 
         private void tabWorkspace_MouseDown(object? sender, MouseEventArgs e)
         {
+            if (e.Button != MouseButtons.Left) return;
             for (int index = 0; index < tabWorkspace.TabPages.Count; index++)
             {
                 TabPage page = tabWorkspace.TabPages[index];

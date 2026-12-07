@@ -29,13 +29,16 @@ namespace TherapieTerminPlaner
                 _outboxTimer.Stop();
                 _mailAutomationLifetime.Cancel();
             };
-            Disposed += (_, _) =>
-            {
-                _mailPollTimer.Dispose();
-                _outboxTimer.Dispose();
-                _mailAutomationLifetime.Cancel();
-                _mailAutomationLifetime.Dispose();
-            };
+            Disposed += DisposeMailAutomation;
+        }
+
+        private void DisposeMailAutomation(object? sender, EventArgs e)
+        {
+            Disposed -= DisposeMailAutomation;
+            _mailPollTimer.Dispose();
+            _outboxTimer.Dispose();
+            _mailAutomationLifetime.Cancel();
+            _mailAutomationLifetime.Dispose();
         }
 
         private void ConfigureMailPolling()

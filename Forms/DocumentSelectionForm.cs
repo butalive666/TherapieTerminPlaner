@@ -24,9 +24,11 @@ namespace TherapieTerminPlaner
         };
         private readonly List<DocumentFile> _selection;
         private readonly NumericUpDown _days = new() { Minimum = 0, Maximum = 365, Width = 72 };
+        private readonly CheckBox _calendarExport = new() { Text = "Kalenderexport mit Checkliste", Dock = DockStyle.Fill };
 
         internal IReadOnlyList<DocumentFile> Files => _selection;
         internal int Days => (int)_days.Value;
+        internal bool ExportCalendar => _calendarExport.Checked;
 
         private DocumentSelectionForm(string title, Color accent, IEnumerable<DocumentFile> files, bool allowRemoval = true) : base(title)
         {
@@ -104,21 +106,23 @@ namespace TherapieTerminPlaner
             CancelButton = (Button)BottomActionPanel.Controls[0];
         }
 
-        internal DocumentSelectionForm(Color accent, IEnumerable<DocumentFile> files, string address, int days)
+        internal DocumentSelectionForm(Color accent, IEnumerable<DocumentFile> files, string address, int days, bool exportCalendar)
             : this("Per Post senden", accent, files)
         {
             _days.Value = days;
+            _calendarExport.Checked = exportCalendar;
             TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 251));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 284));
             FileCard.Margin = new Padding(0, 0, 0, TaskSectionGap);
             layout.Controls.Add(FileCard, 0, 0);
 
-            TableLayoutPanel reminder = new() { ColumnCount = 1, RowCount = 4 };
+            TableLayoutPanel reminder = new() { ColumnCount = 1, RowCount = 5 };
             reminder.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             reminder.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             reminder.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-            reminder.RowStyles.Add(new RowStyle(SizeType.Absolute, 47));
+            reminder.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            reminder.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
             TextBox addressBox = new()
             {
                 Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
@@ -130,15 +134,16 @@ namespace TherapieTerminPlaner
             leadTime.Controls.Add(_days);
             reminder.Controls.Add(leadTime, 0, 1);
             Label date = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-            void ShowDate() => date.Text = $"Erinnerung am {DateTime.Today.AddDays(Days):dd.MM.yyyy}";
+            void ShowDate() => date.Text = $"Postversand prüfen am {DateTime.Today.AddDays(Days):dd.MM.yyyy}";
             _days.ValueChanged += (_, _) => ShowDate();
             ShowDate();
             reminder.Controls.Add(date, 0, 2);
-            Button prepare = new()
+            reminder.Controls.Add(_calendarExport, 0, 3);
+            Button confirm = new()
             {
-                Text = "Kalendereintrag mit Checkliste vormerken", Dock = DockStyle.Fill, DialogResult = DialogResult.OK
+                Text = "Postalisch versendet", Dock = DockStyle.Fill, DialogResult = DialogResult.OK
             };
-            reminder.Controls.Add(prepare, 0, 3);
+            reminder.Controls.Add(confirm, 0, 4);
             layout.Controls.Add(CreateTaskCard("Empfängeradresse und Erinnerung", accent, reminder), 0, 1);
             ContentPanel.Controls.Add(layout);
             CancelButton = (Button)BottomActionPanel.Controls[0];

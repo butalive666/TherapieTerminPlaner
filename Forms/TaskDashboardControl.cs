@@ -8,8 +8,12 @@ namespace TherapieTerminPlaner
         private readonly BindingList<PracticeTask> _tasks = new();
         private DataGridView dgvTasks = null!;
         private Label lblStatus = null!;
+        private Button btnClearTasks = null!;
 
         public event EventHandler? TasksChanged;
+        internal event Action<PracticeTask>? TaskOpened;
+
+        internal void ShowClearListButton(bool visible) => btnClearTasks.Visible = visible;
 
         public TaskDashboardControl()
         {
@@ -60,9 +64,10 @@ namespace TherapieTerminPlaner
                 Margin = new Padding(0, 2, 8, 0)
             };
 
-            Button btnClearTasks = new()
+            btnClearTasks = new Button
             {
                 Text = "Liste leeren",
+                Visible = false,
                 Width = 110,
                 Height = 30,
                 Margin = new Padding(0, 2, 8, 0)
@@ -85,6 +90,17 @@ namespace TherapieTerminPlaner
             };
 
             dgvTasks.CellFormatting += dgvTasks_CellFormatting;
+            dgvTasks.CellMouseClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.ColumnIndex >= 0 && e.RowIndex >= 0)
+                    OpenTask(dgvTasks.Rows[e.RowIndex]);
+            };
+            dgvTasks.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                OpenTask(dgvTasks.CurrentRow);
+            };
 
             lblStatus = new Label
             {
@@ -112,6 +128,11 @@ namespace TherapieTerminPlaner
             AddTextColumn(nameof(PracticeTask.Status), "Status", 90);
 
             dgvTasks.DataSource = _tasks;
+        }
+
+        private void OpenTask(DataGridViewRow? row)
+        {
+            if (row?.DataBoundItem is PracticeTask task) TaskOpened?.Invoke(task);
         }
 
         private void AddTextColumn(string propertyName, string headerText, int width)

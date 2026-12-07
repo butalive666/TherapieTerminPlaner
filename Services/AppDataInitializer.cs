@@ -14,7 +14,29 @@ namespace TherapieTerminPlaner
             CopyIfMissing(AppPaths.SettingsFilePath, FindLegacyFile("settings.json"));
             CopyIfMissing(AppPaths.MailAnalysisRulesFilePath, FindLegacyFile(Path.Combine("Rules", "MailAnalysisRules.json")));
             CopyIfMissing(AppPaths.MailAnalysisRulesFilePath, FindLegacyFile("MailAnalysisRules.json"));
+            CopyBundledRulesIfMissing();
             CopyTemplateFilesIfMissing();
+        }
+
+        private static void CopyBundledRulesIfMissing()
+        {
+            string path = AppPaths.MailAnalysisRulesFilePath;
+            if (File.Exists(path)) return;
+            using Stream? defaults = typeof(AppDataInitializer).Assembly.GetManifestResourceStream(
+                "TherapieTerminPlaner.Rules.MailAnalysisRules.json");
+            if (defaults == null) return;
+
+            FileStream rules;
+            try
+            {
+                rules = new FileStream(path, FileMode.CreateNew);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                return;
+            }
+
+            using (rules) defaults.CopyTo(rules);
         }
 
         private static void CopyIfMissing(string targetPath, string legacyPath)

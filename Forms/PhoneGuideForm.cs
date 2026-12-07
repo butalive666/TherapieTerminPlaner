@@ -1,30 +1,43 @@
 namespace TherapieTerminPlaner
 {
-    internal sealed class AppointmentPhoneGuideForm : TaskWorkFormBase
+    internal sealed class PhoneGuideForm : TaskWorkFormBase
     {
-        private readonly CheckBox _calendar = new()
-        {
-            Text = "Kalendereintrag senden", Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0),
-            Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter, FlatStyle = FlatStyle.Flat
-        };
         private readonly Button _done = new() { Text = "Erledigt", Width = 92 };
-        private readonly TextBox _note = new()
-        {
-            Dock = DockStyle.Fill, Margin = Padding.Empty, Multiline = true, AcceptsReturn = true,
-            ScrollBars = ScrollBars.Vertical, AccessibleName = "Gesprächsnotiz"
-        };
-        private readonly Label _noteStatus = new()
-        {
-            Dock = DockStyle.Fill, Margin = Padding.Empty, TextAlign = ContentAlignment.MiddleLeft
-        };
-        private readonly System.Windows.Forms.Timer _noteTimer = new() { Interval = 350 };
-        private readonly Action<string> _saveNote;
-        private string _savedNote;
+        private readonly PhoneConversationNoteControl _note = new();
         private bool _busy;
 
-        internal AppointmentPhoneGuideForm(string title, string practice, AppointmentPhoneContact contact,
+        internal PhoneGuideForm(string title, string practice, AppointmentPhoneContact contact,
             string guide, string savedNote, Action<string> saveNote, bool calendarAvailable, bool calendarSent,
             Func<bool, string, Task> complete)
+            : this(title, practice, contact, guide, savedNote, saveNote, CreateCalendarOption(calendarAvailable, calendarSent), complete)
+        {
+        }
+
+        private PhoneGuideForm(string title, string practice, AppointmentPhoneContact contact, string guide,
+            string savedNote, Action<string> saveNote, CheckBox calendar, Func<bool, string, Task> complete)
+            : this(title, practice, contact, guide, savedNote, saveNote, Color.FromArgb(83, 176, 112),
+                calendar, 42, note => complete(calendar.Checked, note))
+        {
+        }
+
+        internal PhoneGuideForm(string title, string practice, AppointmentPhoneContact contact, string guide,
+            string savedNote, Action<string> saveNote, Color accent, Control outcomes, Action<string> complete)
+            : this(title, practice, contact, guide, savedNote, saveNote, accent, outcomes, PhoneCallbackOutcomeControl.PanelHeight, note =>
+            {
+                complete(note);
+                return Task.CompletedTask;
+            })
+        {
+            Size = new Size(720, 868);
+            MinimumSize = new Size(550, 748);
+            Load += (_, _) => FitTaskWindowToWorkArea();
+            _done.Text = "Ergebnis speichern";
+            _done.Width = 145;
+        }
+
+        private PhoneGuideForm(string title, string practice, AppointmentPhoneContact contact, string guide,
+            string savedNote, Action<string> saveNote, Color accent, Control outcomes, int outcomesHeight,
+            Func<string, Task> complete)
             : base(title)
         {
             Size = new Size(690, 590);
@@ -32,25 +45,14 @@ namespace TherapieTerminPlaner
             MaximizeBox = false;
             HeaderLabel.Text = practice;
             HeaderLabel.AutoEllipsis = true;
-            _saveNote = saveNote;
-            _note.Text = savedNote;
-            _savedNote = _note.Text;
-            _noteStatus.Text = savedNote.Length > 0 ? "Gespeichert" : "Wird automatisch gespeichert";
-            _note.TextChanged += (_, _) =>
-            {
-                _noteStatus.Text = "Wird gespeichert …";
-                _noteTimer.Stop();
-                _noteTimer.Start();
-            };
-            _noteTimer.Tick += (_, _) => SaveNote();
+            _note.LoadNote(savedNote, saveNote);
 
             TableLayoutPanel layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-            Color accent = Color.FromArgb(83, 176, 112);
             int additionalLines = Math.Clamp(contact.Numbers.Count - 1, 0, 3);
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150 + (additionalLines == 0 ? 0 : 20 + additionalLines * 17)));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, outcomesHeight));
             Control contactCard = BuildContactCard(contact, accent);
             contactCard.Margin = new Padding(0, 0, 0, TaskSectionGap);
             layout.Controls.Add(contactCard, 0, 0);
@@ -62,33 +64,24 @@ namespace TherapieTerminPlaner
             guideCard.Margin = new Padding(0, 0, 0, TaskSectionGap);
             layout.Controls.Add(guideCard, 0, 1);
 
-            TableLayoutPanel noteLayout = new() { ColumnCount = 1, RowCount = 2 };
-            noteLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            noteLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
-            noteLayout.Controls.Add(_note, 0, 0);
-            noteLayout.Controls.Add(_noteStatus, 0, 1);
-            layout.Controls.Add(CreateTaskCard("Gesprächsnotiz", accent, noteLayout), 0, 2);
-            layout.Controls.Add(_calendar, 0, 3);
+            layout.Controls.Add(CreateTaskCard("Gesprächsnotiz", accent, _note), 0, 2);
+            layout.Controls.Add(outcomes, 0, 3);
             ContentPanel.Controls.Add(layout);
 
-            _calendar.Enabled = calendarAvailable && !calendarSent;
-            _calendar.Checked = calendarSent;
-            if (calendarSent) _calendar.Text = "Kalendereintrag gesendet";
-            _calendar.FlatAppearance.CheckedBackColor = Color.FromArgb(219, 236, 255);
             AddBottomActionButton(_done);
             Button close = BottomActionPanel.Controls.OfType<Button>().Single(button => button.Text == "Schließen");
             close.Width = 92;
             CancelButton = close;
             _done.Click += async (_, _) =>
             {
-                if (!SaveNote()) return;
+                if (!_note.Save()) return;
 
                 _busy = true;
                 ContentPanel.Enabled = false;
                 BottomActionPanel.Enabled = false;
                 try
                 {
-                    await complete(_calendar.Checked, _savedNote);
+                    await complete(_note.SavedNote);
                 }
                 catch (Exception error)
                 {
@@ -103,13 +96,25 @@ namespace TherapieTerminPlaner
                 }
                 DialogResult = DialogResult.OK;
             };
-            FormClosing += (_, e) => { if (_busy || !SaveNote()) e.Cancel = true; };
-            Shown += (_, _) =>
+            FormClosing += (_, e) => { if (_busy || !_note.Save()) e.Cancel = true; };
+            Shown += (_, _) => _note.FocusEditor();
+        }
+
+        private static CheckBox CreateCalendarOption(bool available, bool sent)
+        {
+            CheckBox calendar = new()
             {
-                _note.Focus();
-                _note.Select(_note.TextLength, 0);
+                Text = sent ? "Kalendereintrag gesendet" : "Kalendereintrag senden",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 8, 0, 0),
+                Appearance = Appearance.Button,
+                TextAlign = ContentAlignment.MiddleCenter,
+                FlatStyle = FlatStyle.Flat,
+                Enabled = available && !sent,
+                Checked = sent
             };
-            Disposed += (_, _) => _noteTimer.Dispose();
+            calendar.FlatAppearance.CheckedBackColor = Color.FromArgb(219, 236, 255);
+            return calendar;
         }
 
         private static Control BuildContactCard(AppointmentPhoneContact contact, Color accent)
@@ -159,31 +164,5 @@ namespace TherapieTerminPlaner
             return CreateTaskCard("Ansprechpartner", accent, details, surfaceColor: surface);
         }
 
-        private bool SaveNote()
-        {
-            _noteTimer.Stop();
-            if (_note.Text == _savedNote)
-            {
-                _noteStatus.Text = "Gespeichert";
-                _noteStatus.ForeColor = SystemColors.ControlText;
-                return true;
-            }
-
-            try
-            {
-                _saveNote(_note.Text);
-                _savedNote = _note.Text;
-                _noteStatus.Text = "Gespeichert";
-                _noteStatus.ForeColor = SystemColors.ControlText;
-                return true;
-            }
-            catch (Exception)
-            {
-                _noteStatus.Text = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
-                _noteStatus.ForeColor = Color.Firebrick;
-                _note.Focus();
-                return false;
-            }
-        }
     }
 }

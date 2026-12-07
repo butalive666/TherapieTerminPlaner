@@ -26,12 +26,13 @@ namespace TherapieTerminPlaner
         private TableLayoutPanel tilePanel = null!;
 
         private int _currentIndex;
-        private string _selectedAction = "";
 
         protected PracticeTask? CurrentTask => _rows.Count > 0 ? _rows[_currentIndex].Task : null;
         protected PracticeEntry? CurrentPractice => _rows.Count > 0 ? _rows[_currentIndex].Practice : null;
         protected IReadOnlyList<Button> ActionButtons => _tileButtons;
+        protected TableLayoutPanel ActionTiles => tilePanel;
         protected TextBox ActionEditor => txtNotes;
+        protected event EventHandler? CurrentTaskChanging;
         protected event EventHandler? CurrentTaskChanged;
 
         protected GuidedTaskFormBase(
@@ -42,7 +43,8 @@ namespace TherapieTerminPlaner
             bool showContactHistory = false,
             string? initialTaskId = null,
             float taskCardHeightPercent = 42f,
-            bool showTaskMetadata = true)
+            bool showTaskMetadata = true,
+            int? actionRowHeight = null)
             : base(title, initialTaskId)
         {
             _accentColor = accentColor;
@@ -60,13 +62,13 @@ namespace TherapieTerminPlaner
             }
             KeyPreview = true;
 
-            InitializeGuidedUi(title, taskCardHeightPercent);
+            InitializeGuidedUi(title, taskCardHeightPercent, actionRowHeight);
             LoadData();
 
             KeyDown += GuidedTaskFormBase_KeyDown;
         }
 
-        private void InitializeGuidedUi(string title, float taskCardHeightPercent)
+        private void InitializeGuidedUi(string title, float taskCardHeightPercent, int? actionRowHeight)
         {
             TableLayoutPanel root = new()
             {
@@ -105,7 +107,7 @@ namespace TherapieTerminPlaner
             cards.Controls.Add(contactCard, 0, 0);
             cards.SetRowSpan(contactCard, 2);
             cards.Controls.Add(BuildTaskCard(title), 1, 0);
-            cards.Controls.Add(BuildActionCard(), 1, 1);
+            cards.Controls.Add(BuildActionCard(actionRowHeight), 1, 1);
             if (_contactHistory != null)
             {
                 _contactHistoryCard = CreateTaskCard("Kontaktverlauf", _accentColor, _contactHistory, emphasized: true);
@@ -211,7 +213,7 @@ namespace TherapieTerminPlaner
             return card;
         }
 
-        private Control BuildActionCard()
+        private Control BuildActionCard(int? actionRowHeight)
         {
             TableLayoutPanel content = new()
             {
@@ -219,25 +221,27 @@ namespace TherapieTerminPlaner
                 RowCount = 2
             };
 
-            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+            const int columns = 4;
+            int rows = Math.Max(2, (_actionTiles.Length + columns - 1) / columns);
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, rows * (actionRowHeight ?? 63)));
             content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             tilePanel = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 Margin = Padding.Empty,
-                ColumnCount = 4,
-                RowCount = 2
+                ColumnCount = columns,
+                RowCount = rows
             };
 
-            for (int column = 0; column < 4; column++)
+            for (int column = 0; column < columns; column++)
             {
-                tilePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+                tilePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
             }
 
-            for (int row = 0; row < 2; row++)
+            for (int row = 0; row < rows; row++)
             {
-                tilePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+                tilePanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
             }
 
             for (int index = 0; index < _actionTiles.Length; index++)
@@ -245,7 +249,7 @@ namespace TherapieTerminPlaner
                 if (string.IsNullOrEmpty(_actionTiles[index])) continue;
                 Button button = CreateActionTile(_actionTiles[index]);
                 _tileButtons.Add(button);
-                AddTaskTile(tilePanel, button, index % 4, index / 4);
+                AddTaskTile(tilePanel, button, index % columns, index / columns);
             }
 
             txtNotes = new TextBox
@@ -323,6 +327,7 @@ namespace TherapieTerminPlaner
 
         private void ShowCurrentTask()
         {
+            CurrentTaskChanging?.Invoke(this, EventArgs.Empty);
             bool hasRows = _rows.Count > 0;
             btnPrevious.Enabled = hasRows && _currentIndex > 0;
             btnNext.Enabled = hasRows && _currentIndex < _rows.Count - 1;
@@ -405,7 +410,7 @@ namespace TherapieTerminPlaner
 
         private void GuidedTaskFormBase_KeyDown(object? sender, KeyEventArgs e)
         {
-            if (!ContentPanel.Enabled || ActiveControl is TextBoxBase || _contactHistory?.ContainsFocus == true)
+            if (!ContentPanel.Enabled || ActiveControl is TextBoxBase or DateTimePicker or ComboBox || _contactHistory?.ContainsFocus == true)
             {
                 return;
             }
@@ -422,13 +427,13 @@ namespace TherapieTerminPlaner
             }
         }
 
-        protected void SelectAction(string action)
-        {
-            _selectedAction = action;
+        protected void SelectAction(string action) => SelectActions(action);
 
+        protected void SelectActions(params string[] actions)
+        {
             foreach (Button button in _tileButtons)
             {
-                bool selected = string.Equals(button.Text, _selectedAction, StringComparison.OrdinalIgnoreCase);
+                bool selected = actions.Contains(button.Text, StringComparer.OrdinalIgnoreCase);
                 button.BackColor = selected ? Color.FromArgb(219, 236, 255) : Color.White;
                 button.FlatAppearance.BorderColor = selected ? Color.FromArgb(48, 112, 190) : Color.FromArgb(205, 205, 205);
                 button.Font = new Font(SystemFonts.DefaultFont, selected ? FontStyle.Bold : FontStyle.Regular);

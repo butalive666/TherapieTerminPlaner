@@ -2,7 +2,7 @@ namespace TherapieTerminPlaner
 {
     public partial class MainForm
     {
-        private Panel panelTop = null!;
+        private readonly Font _toolbarIconFont = new("Segoe MDL2 Assets", 13, FontStyle.Regular);
         private Button btnRawData = null!;
         private Button btnSettings = null!;
         private Button btnOnlineSearch = null!;
@@ -99,31 +99,46 @@ namespace TherapieTerminPlaner
                 Padding = new Padding(10)
             };
 
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            panelTop = new Panel
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(0, 6, 0, 6)
-            };
 
             FlowLayoutPanel toolbar = new()
             {
                 Dock = DockStyle.Fill,
-                WrapContents = false,
-                AutoScroll = true
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(0, 6, 0, 0),
+                Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold)
             };
 
-            btnRawData = CreateButton("Rohdaten", 105);
-            btnOnlineSearch = CreateButton("Online-Suche", 120);
-            btnSettings = CreateButton("Einstellungen", 120);
-            Button inboxButton = CreateButton("Posteingang", 115);
-            Button outboxButton = CreateButton("Postausgang", 115);
-            Button helpButton = CreateButton("Hilfe", 83);
+            btnRawData = CreateToolbarTile("Rohdaten", 124, "\uE8B7");
+            btnOnlineSearch = CreateToolbarTile("Online-Suche", 150, "\uE721");
+            btnSettings = CreateToolbarTile("Einstellungen", 153, "\uE713");
+            Button inboxButton = CreateToolbarTile("Posteingang", 140, "\uE896");
+            Button outboxButton = CreateToolbarTile("Postausgang", 144, "\uE724");
+            Button updatesButton = CreateToolbarTile("Nach Updates suchen", 195, "\uE72C");
+            updatesButton.Click += async (_, _) => await UpdateCheck.RunAsync(this, LoadAppSettings().UsePrivateUpdateChannel,
+                RestartForUpdate, status =>
+                {
+                    updatesButton.Enabled = status == null;
+                    updatesButton.Text = status ?? "Nach Updates suchen";
+                });
+            Button helpButton = CreateToolbarTile("Hilfe", 99, "\uE897");
             helpButton.AccessibleDescription = "Hilfe zum aktuellen Bereich öffnen (F1)";
             helpButton.Click += (_, _) => HelpNavigation.Open(this, CurrentHelpTopic);
-            btnMailDebug = CreateButton("Mail-Debug", 115);
+            Button feedbackButton = CreateToolbarTile("Feedback & Kontakt", 183, "\uE715");
+            feedbackButton.Click += (_, _) =>
+            {
+                using FeedbackContactForm dialog = new();
+                dialog.ShowDialog(this);
+            };
+            Button versionsButton = CreateToolbarTile("Version & Historie", 175, "\uE946");
+            versionsButton.Click += (_, _) =>
+            {
+                using VersionHistoryForm dialog = new(LoadAppSettings().UsePrivateUpdateChannel);
+                dialog.ShowDialog(this);
+            };
+            btnMailDebug = CreateToolbarTile("Mail-Debug", 140, "\uEBE8");
             btnMailDebug.Visible = false;
             btnMailDebug.Click += (_, _) => ShowMailDebugWindow();
             inboxButton.Click += (_, _) => ShowMailTab(_mailInboxPage);
@@ -131,16 +146,17 @@ namespace TherapieTerminPlaner
 
             toolbar.Controls.AddRange(new Control[]
             {
-                btnRawData,
                 btnOnlineSearch,
                 btnSettings,
                 inboxButton,
                 outboxButton,
+                btnRawData,
                 helpButton,
+                feedbackButton,
+                updatesButton,
+                versionsButton,
                 btnMailDebug
             });
-
-            panelTop.Controls.Add(toolbar);
 
             mainSplitContainer = new SplitContainer
             {
@@ -153,7 +169,8 @@ namespace TherapieTerminPlaner
             {
                 Dock = DockStyle.Fill,
                 DrawMode = TabDrawMode.OwnerDrawFixed,
-                Padding = new Point(18, 4)
+                SizeMode = TabSizeMode.Fixed,
+                ItemSize = new Size(148, 38)
             };
 
             calendarDashboard = new MonthCalendarDashboardControl();
@@ -161,7 +178,7 @@ namespace TherapieTerminPlaner
             mainSplitContainer.Panel1.Controls.Add(tabWorkspace);
             mainSplitContainer.Panel2.Controls.Add(calendarDashboard);
 
-            root.Controls.Add(panelTop, 0, 0);
+            root.Controls.Add(toolbar, 0, 0);
             root.Controls.Add(mainSplitContainer, 0, 1);
             Controls.Add(root);
 
@@ -179,6 +196,7 @@ namespace TherapieTerminPlaner
             };
             Disposed += (_, _) =>
             {
+                _toolbarIconFont.Dispose();
                 if (!_mailInboxPage.IsDisposed) _mailInboxPage.Dispose();
                 if (!_mailOutboxPage.IsDisposed) _mailOutboxPage.Dispose();
             };
@@ -189,15 +207,34 @@ namespace TherapieTerminPlaner
             ResumeLayout(false);
         }
 
-        private Button CreateButton(string text, int width)
+        private Button CreateToolbarTile(string text, int width, string icon)
         {
-            return new Button
+            Button tile = new()
             {
                 Text = text,
                 Width = width,
-                Height = 31,
-                Margin = new Padding(0, 0, 8, 0)
+                Height = 46,
+                Margin = new Padding(0, 0, 8, 6),
+                Padding = new Padding(40, 0, 5, 0),
+                TextAlign = ContentAlignment.MiddleLeft,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                UseVisualStyleBackColor = false,
+                UseMnemonic = false,
+                Cursor = Cursors.Hand
             };
+            tile.FlatAppearance.BorderColor = Color.FromArgb(205, 205, 205);
+            tile.FlatAppearance.MouseOverBackColor = Color.FromArgb(239, 245, 253);
+            tile.FlatAppearance.MouseDownBackColor = Color.FromArgb(220, 233, 250);
+            tile.Paint += (_, e) =>
+            {
+                using SolidBrush accent = new(tile.Enabled ? Color.FromArgb(79, 119, 196) : SystemColors.GrayText);
+                e.Graphics.FillRectangle(accent, 1, 1, 7, tile.ClientSize.Height - 2);
+                TextRenderer.DrawText(e.Graphics, icon, _toolbarIconFont, new Rectangle(12, 0, 22, tile.Height),
+                    tile.Enabled ? Color.FromArgb(54, 91, 150) : SystemColors.GrayText,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            };
+            return tile;
         }
 
         private void CreateDashboardTab()
@@ -229,6 +266,7 @@ namespace TherapieTerminPlaner
 
             taskDashboard = new TaskDashboardControl();
             taskDashboard.TasksChanged += (_, _) => RefreshTaskViews();
+            taskDashboard.TaskOpened += OpenPracticeForTask;
             tasksPage.Controls.Add(taskDashboard);
             tabWorkspace.TabPages.Add(tasksPage);
         }

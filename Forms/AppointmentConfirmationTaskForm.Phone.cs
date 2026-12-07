@@ -43,7 +43,7 @@ namespace TherapieTerminPlaner
             };
             string guide = BuildPhoneGuide(mode, questions);
             string note = _taskStore.LoadPhoneGuideNote(row.Task.Id);
-            using var form = new AppointmentPhoneGuideForm(title, GetPracticeName(row), contact, guide,
+            using var form = new PhoneGuideForm(title, GetPracticeName(row), contact, guide,
                 note, text => _taskStore.SavePhoneGuideNote(row.Task.Id, text),
                 mode == ReplyMode.Confirm, row.Task.CalendarExportedAt.HasValue,
                 (calendar, text) => CompletePhoneGuideAsync(row, mode, questions, calendar, text));

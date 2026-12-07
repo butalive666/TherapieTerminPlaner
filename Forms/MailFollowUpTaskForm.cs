@@ -10,6 +10,7 @@ namespace TherapieTerminPlaner
         private TextBox txtSubjectPreview = null!;
         private TextBox txtBodyPreview = null!;
         private Label lblSelectedPractice = null!;
+        private Label lblTaskReason = null!;
         private Button btnPauseUnchecked = null!;
         private Button btnSendMails = null!;
 
@@ -41,23 +42,34 @@ namespace TherapieTerminPlaner
                 FullRowSelect = true,
                 MultiSelect = false,
                 CheckBoxes = true,
+                ShowItemToolTips = true,
                 HeaderStyle = ColumnHeaderStyle.Nonclickable
             };
 
             CreateBottomButtons();
 
             lvTasks.Columns.Add("Fällig", 82);
-            lvTasks.Columns.Add("Nachfassart", 160);
+            lvTasks.Columns.Add("Status", 85);
+            lvTasks.Columns.Add("Grund", 125);
             lvTasks.Columns.Add("Praxis / Arzt", 230);
             lvTasks.Columns.Add("Ort", 130);
             lvTasks.Columns.Add("E-Mail", 220);
             lvTasks.Columns.Add("Quelle", 110);
             lvTasks.Columns.Add("Prio", 55);
             lvTasks.SelectedIndexChanged += (_, _) => UpdatePreviewFromSelection();
+            lvTasks.ItemCheck += (_, e) =>
+            {
+                if (!_isLoadingList &&
+                    lvTasks.Items[e.Index].Tag is TaskPracticeRow row &&
+                    !row.Task.IsActionableOn(DateTime.Today))
+                {
+                    e.NewValue = e.CurrentValue;
+                }
+            };
             lvTasks.ItemChecked += (_, _) => UpdateSelectedCount();
 
             split.Panel1.Controls.Add(CreateTaskCard(
-                "Fällige Mail-Nachfass-Aufgaben",
+                "Mail-Nachfass-Aufgaben",
                 Color.FromArgb(79, 119, 196),
                 lvTasks,
                 emphasized: true));
@@ -95,10 +107,11 @@ namespace TherapieTerminPlaner
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 6
+                RowCount = 7
             };
 
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
@@ -113,6 +126,13 @@ namespace TherapieTerminPlaner
                 ForeColor = SystemColors.GrayText
             };
 
+            lblTaskReason = new Label
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+                AutoEllipsis = true
+            };
+
             txtSubjectPreview = new TextBox { Dock = DockStyle.Fill, Margin = Padding.Empty, ReadOnly = true };
             txtBodyPreview = new TextBox
             {
@@ -125,11 +145,12 @@ namespace TherapieTerminPlaner
             };
 
             layout.Controls.Add(lblSelectedPractice, 0, 0);
-            layout.Controls.Add(CreateSectionLabel("Betreff"), 0, 1);
-            layout.Controls.Add(txtSubjectPreview, 0, 2);
-            layout.Controls.Add(CreateSectionLabel("Mailtext"), 0, 3);
-            layout.Controls.Add(txtBodyPreview, 0, 4);
-            layout.Controls.Add(CreatePracticeTaskLinks(), 0, 5);
+            layout.Controls.Add(lblTaskReason, 0, 1);
+            layout.Controls.Add(CreateSectionLabel("Betreff"), 0, 2);
+            layout.Controls.Add(txtSubjectPreview, 0, 3);
+            layout.Controls.Add(CreateSectionLabel("Mailtext"), 0, 4);
+            layout.Controls.Add(txtBodyPreview, 0, 5);
+            layout.Controls.Add(CreatePracticeTaskLinks(), 0, 6);
 
             return CreateTaskCard(
                 "Vorlage für ausgewählte Nachfass-Mail",
@@ -177,14 +198,17 @@ namespace TherapieTerminPlaner
                 .LoadPractices()
                 .ToDictionary(practice => practice.Id, StringComparer.OrdinalIgnoreCase);
 
-            _rows = LoadTasksForWorkList(_taskStore, IsTaskActiveForWorkList)
+            DateTime today = DateTime.Today;
+            _rows = LoadTasksForWorkList(_taskStore,
+                    task => task.Status != PracticeTaskStatus.Waiting || task.IsActionableOn(today))
                 .Where(IsFollowUpTask)
                 .Select(task =>
                 {
                     practicesById.TryGetValue(task.PracticeId, out PracticeEntry? practice);
                     return new TaskPracticeRow(task, practice);
                 })
-                .OrderByDescending(row => row.Task.PriorityComputed)
+                .OrderByDescending(row => row.Task.IsActionableOn(today))
+                .ThenByDescending(row => row.Task.PriorityComputed)
                 .ThenBy(row => row.Task.DueAt ?? DateTime.MaxValue)
                 .ThenBy(row => row.Practice?.Name ?? row.Task.PracticeName)
                 .ToList();
@@ -192,12 +216,15 @@ namespace TherapieTerminPlaner
             lvTasks.BeginUpdate();
             _isLoadingList = true;
             lvTasks.Items.Clear();
-            lvTasks.CheckBoxes = _rows.All(row => CanWorkOnTask(row.Task));
+            lvTasks.CheckBoxes = _rows.Any(row => row.Task.IsActionableOn(today));
 
             foreach (TaskPracticeRow row in _rows)
             {
                 PracticeEntry? practice = row.Practice;
+                bool isActionable = row.Task.IsActionableOn(today);
                 ListViewItem item = new(row.Task.DueDateText);
+                item.SubItems.Add(isActionable ? "Fällig" :
+                    row.Task.Status == PracticeTaskStatus.Waiting ? "Pausiert" : "Geplant");
                 item.SubItems.Add(GetFollowUpKind(row.Task));
                 item.SubItems.Add(GetPracticeName(row));
                 item.SubItems.Add(FormatLocation(practice));
@@ -205,9 +232,14 @@ namespace TherapieTerminPlaner
                 item.SubItems.Add(practice?.Quelle ?? row.Task.Source);
                 item.SubItems.Add(row.Task.PriorityComputed.ToString());
                 item.Tag = row;
-                item.Checked = CanWorkOnTask(row.Task);
+                item.Checked = isActionable;
+                item.ToolTipText = row.Task.Description;
 
-                if (!IsValidMail(practice?.Email))
+                if (!isActionable)
+                {
+                    item.ForeColor = SystemColors.GrayText;
+                }
+                else if (!IsValidMail(practice?.Email))
                 {
                     item.BackColor = Color.FromArgb(255, 247, 230);
                 }
@@ -248,16 +280,18 @@ namespace TherapieTerminPlaner
             if (row == null)
             {
                 lblSelectedPractice.Text = "Keine Aufgabe ausgewählt.";
+                lblTaskReason.Text = "";
                 txtSubjectPreview.Text = "";
                 txtBodyPreview.Text = "";
-                btnSendMails.Enabled = false;
                 return;
             }
 
             lblSelectedPractice.Text = GetPracticeName(row);
+            lblTaskReason.Text = string.IsNullOrWhiteSpace(row.Task.Description)
+                ? GetFollowUpKind(row.Task)
+                : row.Task.Description;
             txtSubjectPreview.Text = ReplacePlaceholders(GetSubjectTemplate(row.Task), row, _ownName);
             txtBodyPreview.Text = ReplacePlaceholders(GetBodyTemplate(row.Task), row, _ownName);
-            btnSendMails.Enabled = GetCheckedRows().Any();
         }
 
         private void UpdateSelectedCount()
@@ -475,11 +509,6 @@ namespace TherapieTerminPlaner
                 IsWaitingListFollowUp(task) || task.Type == PracticeTaskTypes.Recontact;
         }
 
-        private static bool IsTaskActiveForWorkList(PracticeTask task)
-        {
-            return !task.DueAt.HasValue || task.DueAt.Value.Date <= DateTime.Today;
-        }
-
         private List<TaskPracticeRow> GetCheckedRows()
         {
             if (lvTasks == null || lvTasks.IsDisposed)
@@ -494,7 +523,7 @@ namespace TherapieTerminPlaner
                 if (rawItem is not ListViewItem item ||
                     !item.Checked ||
                     item.Tag is not TaskPracticeRow row ||
-                    !CanWorkOnTask(row.Task))
+                    !row.Task.IsActionableOn(DateTime.Today))
                 {
                     continue;
                 }
@@ -519,7 +548,7 @@ namespace TherapieTerminPlaner
                 if (rawItem is not ListViewItem item ||
                     item.Checked ||
                     item.Tag is not TaskPracticeRow row ||
-                    !CanWorkOnTask(row.Task))
+                    !row.Task.IsActionableOn(DateTime.Today))
                 {
                     continue;
                 }

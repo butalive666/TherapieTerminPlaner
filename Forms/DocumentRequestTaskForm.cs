@@ -53,7 +53,7 @@ namespace TherapieTerminPlaner
                         await PrepareMailAsync(task, draft);
                         break;
                     case PostAction:
-                        PreparePost(draft);
+                        await HandlePostAsync(task, draft);
                         break;
                     case ResetAction:
                         ResetDraft(task, draft);
@@ -87,7 +87,7 @@ namespace TherapieTerminPlaner
         {
             PracticeEntry practice = RequirePractice();
             MailSettings settings = _settings.Load().Mail;
-            MailHistoryEntry? source = FindSourceMail(task, practice);
+            MailHistoryEntry? source = _history.FindIncomingForTask(task, practice);
             try
             {
                 SetBusy(true);
@@ -99,7 +99,7 @@ namespace TherapieTerminPlaner
             }
         }
 
-        private void PreparePost(DocumentDraft draft)
+        private async Task HandlePostAsync(PracticeTask task, DocumentDraft draft)
         {
             PracticeEntry practice = RequirePractice();
             string address = $"{practice.Name}\r\n{practice.Strasse}\r\n{(practice.PLZ + " " + practice.Ort).Trim()}".Trim();
@@ -108,14 +108,28 @@ namespace TherapieTerminPlaner
             {
                 address += "\r\n\r\nPostadresse unvollständig. Bitte vor dem Versand ergänzen.";
             }
-            using DocumentSelectionForm form = new(DocumentsColor, draft.Files, address, draft.Days);
+            using DocumentSelectionForm form = new(DocumentsColor, draft.Files, address, draft.Days, draft.Plan?.Reminder != null);
             if (ShowOverContactHistory(form) != DialogResult.OK) return;
 
             PostalDocumentReminder reminder = new(DateTime.Today.AddDays(form.Days), practice.Name, address,
                 form.Files.Select(file => file.Name).ToArray());
-            draft.Plan = DocumentDispatchMail.PreparePostal(_settings.Load().Mail, reminder);
-            draft.Files = form.Files.ToList();
-            draft.Days = form.Days;
+            if (form.ExportCalendar)
+            {
+                draft.Plan = DocumentDispatchMail.PreparePostal(_settings.Load().Mail, reminder);
+                draft.Files = form.Files.ToList();
+                draft.Days = form.Days;
+                await SendAsync(task, draft, ActionButtons.Single(button => button.Text == SendAction));
+                return;
+            }
+
+            using (FileStream dispatchLock = _tasks.LockDocumentDispatch())
+            {
+                _tasks.CompleteDocumentDispatch(task, draft.Saved, reminder.CreateTask(task));
+            }
+            _drafts.Remove(task.Id);
+            LoadData();
+            MessageBox.Show(this, $"Die Aufgabe „{PostalDocumentReminder.Title}“ ist für den {reminder.Date:dd.MM.yyyy} angelegt.",
+                "Unterlagenversand", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void ResetDraft(PracticeTask task, DocumentDraft draft)
@@ -163,40 +177,8 @@ namespace TherapieTerminPlaner
             }
         }
 
-        private DocumentDeliveryDecision ConfirmDelivery(DocumentDispatchPart part)
-        {
-            DialogResult decision = MessageBox.Show(this,
-                $"Der letzte Versand von „{part.Subject}“ hat einen unklaren Status. Prüfe die Zustellung mit der folgenden Nachrichten-ID.\n\n" +
-                $"{part.MessageId}\n\nIst die Nachricht angekommen?\n\n" +
-                "Ja übernimmt sie als gesendet. Wähle Nein nur, wenn der Versand sicher fehlgeschlagen ist. " +
-                "Dieser Teil wird dann erneut gesendet. Abbrechen lässt den Status offen.",
-                "Zustellung prüfen", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
-            return decision switch
-            {
-                DialogResult.Yes => DocumentDeliveryDecision.Delivered,
-                DialogResult.No => DocumentDeliveryDecision.Resend,
-                _ => DocumentDeliveryDecision.Cancel
-            };
-        }
-
         private PracticeEntry RequirePractice() =>
             CurrentPractice ?? throw new InvalidOperationException("Für diese Aufgabe wurde keine Praxis gefunden.");
-
-        private MailHistoryEntry? FindSourceMail(PracticeTask task, PracticeEntry practice)
-        {
-            List<MailHistoryEntry> received = _history.LoadForPractice(practice, includeLegacy: true)
-                .Where(entry => entry.Direction.Equals("Eingehend", StringComparison.OrdinalIgnoreCase)).ToList();
-            string suffix = "-" + PracticeTaskTypes.SendDocuments;
-            if (task.Id.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-            {
-                string id = task.Id[..^suffix.Length];
-                return received.FirstOrDefault(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase));
-            }
-            const string subjectPrefix = "Mail: ";
-            return task.Notes.StartsWith(subjectPrefix, StringComparison.Ordinal)
-                ? received.FirstOrDefault(entry => string.Equals(entry.Subject, task.Notes[subjectPrefix.Length..], StringComparison.OrdinalIgnoreCase))
-                : null;
-        }
 
         private DocumentDraft GetDraft(PracticeTask task)
         {

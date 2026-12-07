@@ -43,6 +43,7 @@ namespace TherapieTerminPlaner
         private NumericUpDown numPauseUncheckedMailFollowUpDays = null!;
         private Label label16 = null!;
         private NumericUpDown numPhoneRetryDays = null!;
+        private NumericUpDown numCallbackWaitDays = null!;
         private Label label17 = null!;
         private CheckBox chkCheckMailOnStartup = null!;
         private NumericUpDown numMailCheckIntervalMinutes = null!;
@@ -70,6 +71,9 @@ namespace TherapieTerminPlaner
         private CheckBox chkEnableKvRegister = null!;
         private CheckBox chkEnableClinicSources = null!;
         private CheckBox chkShowMailDebug = null!;
+        private CheckBox chkShowClearTaskListButton = null!;
+        private CheckBox chkUsePrivateUpdateChannel = null!;
+        private Button btnCheckForUpdates = null!;
         private CheckBox chkShowOnlineSearchDebug = null!;
         private CheckBox chkDebugElevenSixteenSearch = null!;
         private CheckBox chkDebugOpenStreetMapSearch = null!;
@@ -301,14 +305,17 @@ namespace TherapieTerminPlaner
 
             TableLayoutPanel layout = new()
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2,
-                RowCount = 10,
+                RowCount = 11,
                 Padding = new Padding(14)
             };
 
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
@@ -334,6 +341,7 @@ namespace TherapieTerminPlaner
 
             label17 = CreateLabel("Telefonisch erneut versuchen nach Tagen");
             numPhoneRetryDays = CreateDaysInput();
+            numCallbackWaitDays = CreateDaysInput();
 
             label12 = CreateLabel("Verzögerung zwischen Mails");
             TableLayoutPanel delayPanel = new()
@@ -411,11 +419,12 @@ namespace TherapieTerminPlaner
             AddRow(layout, 2, label15, numPauseUncheckedFirstContactMailDays);
             AddRow(layout, 3, label16, numPauseUncheckedMailFollowUpDays);
             AddRow(layout, 4, label17, numPhoneRetryDays);
-            AddRow(layout, 5, label12, delayPanel);
-            layout.Controls.Add(chkCheckMailOnStartup, 1, 6);
-            AddRow(layout, 7, CreateLabel("Mailabruf alle Minuten (0 = aus)"), numMailCheckIntervalMinutes);
-            AddRow(layout, 8, label13, attachmentFolderPanel);
-            AddRow(layout, 9, label14, cmbBundesland);
+            AddRow(layout, 5, CreateLabel("Auf Rückruf warten (Tage)"), numCallbackWaitDays);
+            AddRow(layout, 6, label12, delayPanel);
+            layout.Controls.Add(chkCheckMailOnStartup, 1, 7);
+            AddRow(layout, 8, CreateLabel("Mailabruf alle Minuten (0 = aus)"), numMailCheckIntervalMinutes);
+            AddRow(layout, 9, label13, attachmentFolderPanel);
+            AddRow(layout, 10, label14, cmbBundesland);
 
             tabSet.Controls.Add(layout);
         }
@@ -559,18 +568,21 @@ namespace TherapieTerminPlaner
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 1,
-                RowCount = 6,
+                RowCount = 8,
                 Padding = new Padding(14)
             };
 
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 115));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
-            layout.Controls.Add(BuildOnlineSearchOptions(), 0, 0);
+            layout.Controls.Add(BuildUpdateOptions(), 0, 0);
+            layout.Controls.Add(BuildOnlineSearchOptions(), 0, 1);
 
             chkShowOnlineSearchDebug = new CheckBox
             {
@@ -618,9 +630,9 @@ namespace TherapieTerminPlaner
                 TextAlign = ContentAlignment.TopLeft
             };
 
-            layout.Controls.Add(chkShowOnlineSearchDebug, 0, 1);
-            layout.Controls.Add(searchDebugGroup, 0, 2);
-            layout.Controls.Add(hint, 0, 3);
+            layout.Controls.Add(chkShowOnlineSearchDebug, 0, 2);
+            layout.Controls.Add(searchDebugGroup, 0, 3);
+            layout.Controls.Add(hint, 0, 4);
             chkShowMailDebug = new CheckBox
             {
                 Text = "Debugfenster für Mail und Aufgaben anzeigen",
@@ -628,7 +640,9 @@ namespace TherapieTerminPlaner
                 AutoSize = true,
                 Margin = new Padding(3, 10, 3, 3)
             };
-            layout.Controls.Add(chkShowMailDebug, 0, 4);
+            layout.Controls.Add(chkShowMailDebug, 0, 5);
+            chkShowClearTaskListButton = CreateDebugCheckBox("„Liste leeren“ im Aufgaben-Tab anzeigen");
+            layout.Controls.Add(chkShowClearTaskListButton, 0, 6);
 
             Button resetData = new()
             {
@@ -638,7 +652,7 @@ namespace TherapieTerminPlaner
                 MinimumSize = new Size(0, 34)
             };
             resetData.Click += async (_, _) => await ConfirmLocalDataResetAsync();
-            layout.Controls.Add(resetData, 0, 5);
+            layout.Controls.Add(resetData, 0, 7);
 
             tabDebug.Controls.Add(layout);
         }

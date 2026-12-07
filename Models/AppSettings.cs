@@ -7,6 +7,8 @@ namespace TherapieTerminPlaner
         public OnlineSearchSettings OnlineSearch { get; set; } = new();
         public MailTemplateSettings Templates { get; set; } = new();
         public bool ShowMailDebugWindow { get; set; }
+        public bool ShowClearTaskListButton { get; set; }
+        public bool UsePrivateUpdateChannel { get; set; } = true;
         public bool FirstStartHelpAcknowledged { get; set; }
     }
 
@@ -43,6 +45,7 @@ namespace TherapieTerminPlaner
         public int PauseUncheckedFirstContactMailDays { get; set; } = 7;
         public int PauseUncheckedMailFollowUpDays { get; set; } = 7;
         public int PhoneRetryDays { get; set; } = 3;
+        public int CallbackWaitDays { get; set; } = 14;
 
         public bool CheckMailOnStartup { get; set; } = false;
         public int MailCheckIntervalMinutes { get; set; }

@@ -5,11 +5,11 @@ namespace TherapieTerminPlaner
     public class PracticeDetailsForm : Form
     {
         private readonly PracticeEntry _practice;
+        private readonly PracticeTask? _selectedTask;
         private readonly MailHistoryStore _mailHistoryStore = new();
         private readonly AppSettingsStore _settingsStore = new();
         private readonly MailService _mailService = new();
         private readonly BindingList<MailHistoryEntry> _historyEntries = new();
-        private readonly BindingList<string> _documentPaths = new();
         private readonly BindingList<string> _attachments = new();
 
         private TextBox txtName = null!;
@@ -17,6 +17,7 @@ namespace TherapieTerminPlaner
         private TextBox txtEmail = null!;
         private TextBox txtPhone = null!;
         private TextBox txtWebsite = null!;
+        private TextBox txtOpeningHours = null!;
         private TextBox txtStrasse = null!;
         private TextBox txtPLZ = null!;
         private TextBox txtOrt = null!;
@@ -31,7 +32,7 @@ namespace TherapieTerminPlaner
         private TextBox txtWiedervorlageAm = null!;
         private TextBox txtNotes = null!;
         private DataGridView dgvHistory = null!;
-        private ListBox lstDocuments = null!;
+        private ListView lstDocuments = null!;
         private Button btnOpenDocument = null!;
         private TextBox txtReplySubject = null!;
         private TextBox txtReplyBody = null!;
@@ -44,24 +45,30 @@ namespace TherapieTerminPlaner
         private Button btnSave = null!;
         private Button btnCancel = null!;
 
-        public PracticeDetailsForm(PracticeEntry practice)
+        public PracticeDetailsForm(PracticeEntry practice, PracticeTask? selectedTask = null)
         {
             _practice = practice;
+            _selectedTask = selectedTask;
 
             InitializeComponent();
             InitializeStatusFields();
             InitializeHistoryGrid();
             LoadPracticeIntoForm();
             LoadHistory();
-            LoadDocuments();
         }
 
         private void InitializeComponent()
         {
-            Text = "Praxisdetails";
+            Text = $"Praxisdetails – {_practice.Name}";
             StartPosition = FormStartPosition.CenterParent;
-            MinimumSize = new Size(980, 720);
-            Size = new Size(1120, 820);
+            MinimumSize = new Size(780, 560);
+            Size = new Size(1320, 940);
+            Load += (_, _) =>
+            {
+                Size available = Screen.FromControl(Owner ?? this).WorkingArea.Size;
+                MinimumSize = new Size(Math.Min(MinimumSize.Width, available.Width), Math.Min(MinimumSize.Height, available.Height));
+                Size = new Size(Math.Min(Width, available.Width), Math.Min(Height, available.Height));
+            };
 
             TableLayoutPanel root = new()
             {
@@ -71,36 +78,43 @@ namespace TherapieTerminPlaner
                 Padding = new Padding(12)
             };
 
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 380));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
-            root.Controls.Add(BuildDetailsPanel(), 0, 0);
-            root.Controls.Add(BuildMailPanel(), 0, 1);
+            root.Controls.Add(new Label
+            {
+                Text = _practice.Name, Dock = DockStyle.Fill, AutoEllipsis = true,
+                Font = new Font(SystemFonts.DefaultFont.FontFamily, 17, FontStyle.Bold)
+            }, 0, 0);
+            Panel viewport = new() { Dock = DockStyle.Fill, AutoScroll = true };
+            TableLayoutPanel tiles = new()
+            {
+                Dock = DockStyle.Top, ColumnCount = 2, RowCount = 3,
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink
+            };
+            tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            tiles.RowStyles.Add(new RowStyle(SizeType.Absolute, 398));
+            tiles.RowStyles.Add(new RowStyle(SizeType.Absolute, 156));
+            tiles.RowStyles.Add(new RowStyle(SizeType.Absolute, 238));
+            BuildDetailsTiles(tiles);
+            BuildMailTiles(tiles);
+            viewport.Controls.Add(tiles);
+            root.Controls.Add(viewport, 0, 1);
             root.Controls.Add(BuildButtonPanel(), 0, 2);
 
             Controls.Add(root);
         }
 
-        private Control BuildDetailsPanel()
+        private void BuildDetailsTiles(TableLayoutPanel tiles)
         {
-            TableLayoutPanel layout = new()
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 4,
-                RowCount = 10
-            };
-
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-
             txtName = CreateTextBox();
             txtTyp = CreateTextBox();
             txtEmail = CreateTextBox();
             txtPhone = CreateTextBox();
             txtWebsite = CreateTextBox();
+            txtOpeningHours = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical };
             txtStrasse = CreateTextBox();
             txtPLZ = CreateTextBox();
             txtOrt = CreateTextBox();
@@ -122,29 +136,23 @@ namespace TherapieTerminPlaner
                 WordWrap = true
             };
 
-            AddRow(layout, 0, "Name", txtName, "Typ", txtTyp);
-            AddRow(layout, 1, "E-Mail", txtEmail, "Telefon", txtPhone);
-            AddRow(layout, 2, "Webseite", txtWebsite, "Quelle", txtQuelle);
-            AddRow(layout, 3, "Straße", txtStrasse, "PLZ", txtPLZ);
-            AddRow(layout, 4, "Ort", txtOrt, "Status", cmbStatus);
-            AddRow(layout, 5, "Erstkontakt", txtErsteAnfrageAm, "Letzte Anfrage", txtLetzteAnfrageAm);
-            AddRow(layout, 6, "Antwort?", cmbHatAntwort, "Letzte Antwort", txtLetzteAntwortAm);
-            AddRow(layout, 7, "Wartezeit / Termin", txtWartezeitOderTermin, "Nächste Aktion", txtNaechsteAktion);
-            AddRow(layout, 8, "Wiedervorlage", txtWiedervorlageAm, "", new Panel());
-            AddFullWidthRow(layout, 9, "Notizen", txtNotes, 96);
-
-            return layout;
+            AddTile(tiles, "Praxis und Kontakt", Color.FromArgb(79, 119, 196), BuildFields(
+                ("Name", txtName), ("Fachrichtung", txtTyp), ("E-Mail", txtEmail), ("Telefon", txtPhone),
+                ("Webseite", txtWebsite), ("Straße", txtStrasse), ("PLZ", txtPLZ), ("Ort", txtOrt),
+                ("Quelle", txtQuelle), ("Öffnungszeiten", txtOpeningHours)), 0, 0);
+            AddTile(tiles, "Status und Wiedervorlage", Color.FromArgb(83, 176, 112), BuildFields(
+                ("Status", cmbStatus), ("Erstkontakt", txtErsteAnfrageAm), ("Letzte Anfrage", txtLetzteAnfrageAm),
+                ("Antwort?", cmbHatAntwort), ("Letzte Antwort", txtLetzteAntwortAm), ("Wartezeit / Termin", txtWartezeitOderTermin),
+                ("Nächste Aktion", txtNaechsteAktion), ("Wiedervorlage", txtWiedervorlageAm),
+                ("Priorität", new TextBox { ReadOnly = true, Text = _practice.Prioritaet.ToString() }),
+                ("Datenqualität", new TextBox { ReadOnly = true, Text = _practice.QualityScore.ToString() })), 1, 0);
+            AddTile(tiles, "Notizen", Color.FromArgb(238, 204, 92), txtNotes, 0, 1);
+            AddTile(tiles, _selectedTask == null ? "Offene Aufgaben" : "Ausgewählte Aufgabe und weitere Aufgaben",
+                Color.FromArgb(231, 126, 55), BuildTaskOverview(), 1, 1);
         }
 
-        private Control BuildMailPanel()
+        private void BuildMailTiles(TableLayoutPanel tiles)
         {
-            SplitContainer split = new()
-            {
-                Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                SplitterDistance = 650
-            };
-
             dgvHistory = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -157,12 +165,7 @@ namespace TherapieTerminPlaner
                 BackgroundColor = SystemColors.Window
             };
 
-            GroupBox historyGroup = new()
-            {
-                Text = "Mailverlauf",
-                Dock = DockStyle.Fill,
-                Padding = new Padding(8)
-            };
+            Panel historyGroup = new();
 
             Panel toolbar = new()
             {
@@ -193,12 +196,7 @@ namespace TherapieTerminPlaner
             historyGroup.Controls.Add(dgvHistory);
             historyGroup.Controls.Add(toolbar);
 
-            GroupBox documentsGroup = new()
-            {
-                Text = "Dokumente",
-                Dock = DockStyle.Fill,
-                Padding = new Padding(8)
-            };
+            Panel documentsGroup = new();
 
             Panel documentsToolbar = new()
             {
@@ -215,31 +213,29 @@ namespace TherapieTerminPlaner
 
             btnOpenDocument.Click += (_, _) => OpenSelectedDocument();
 
-            lstDocuments = new ListBox
+            lstDocuments = new ListView
             {
                 Dock = DockStyle.Fill,
-                FormattingEnabled = true,
-                DataSource = _documentPaths
+                View = View.Details,
+                HeaderStyle = ColumnHeaderStyle.None,
+                MultiSelect = false,
+                FullRowSelect = true,
+                ShowGroups = true
             };
-
-            lstDocuments.Format += (_, e) =>
-            {
-                if (e.ListItem is string filePath)
-                {
-                    e.Value = Path.GetFileName(filePath);
-                }
-            };
-
+            lstDocuments.Columns.Add("Datei");
+            lstDocuments.SizeChanged += (_, _) => lstDocuments.Columns[0].Width =
+                Math.Max(0, lstDocuments.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            lstDocuments.SelectedIndexChanged += (_, _) =>
+                btnOpenDocument.Enabled = lstDocuments.SelectedItems.Count > 0 && lstDocuments.SelectedItems[0].Tag is string;
+            btnOpenDocument.Enabled = false;
             lstDocuments.DoubleClick += (_, _) => OpenSelectedDocument();
 
             documentsToolbar.Controls.Add(btnOpenDocument);
             documentsGroup.Controls.Add(lstDocuments);
             documentsGroup.Controls.Add(documentsToolbar);
 
-            split.Panel1.Controls.Add(historyGroup);
-            split.Panel2.Controls.Add(documentsGroup);
-
-            return split;
+            AddTile(tiles, "Mailverlauf", Color.FromArgb(79, 119, 196), historyGroup, 0, 2);
+            AddTile(tiles, "Dokumente", Color.FromArgb(156, 119, 210), documentsGroup, 1, 2);
         }
 
         private Control BuildReplyPanel()
@@ -417,6 +413,7 @@ namespace TherapieTerminPlaner
             txtEmail.Text = _practice.Email;
             txtPhone.Text = _practice.Telefon;
             txtWebsite.Text = _practice.Website;
+            txtOpeningHours.Text = _practice.OpeningHours;
             txtStrasse.Text = _practice.Strasse;
             txtPLZ.Text = _practice.PLZ;
             txtOrt.Text = _practice.Ort;
@@ -440,6 +437,7 @@ namespace TherapieTerminPlaner
             _practice.Email = txtEmail.Text.Trim();
             _practice.Telefon = txtPhone.Text.Trim();
             _practice.Website = txtWebsite.Text.Trim();
+            _practice.OpeningHours = txtOpeningHours.Text.Trim();
             _practice.Strasse = txtStrasse.Text.Trim();
             _practice.PLZ = txtPLZ.Text.Trim();
             _practice.Ort = txtOrt.Text.Trim();
@@ -459,25 +457,80 @@ namespace TherapieTerminPlaner
         {
             _historyEntries.Clear();
 
-            foreach (MailHistoryEntry entry in _mailHistoryStore.LoadForPractice(_practice))
+            foreach (MailHistoryEntry entry in _mailHistoryStore.LoadForPractice(_practice, includeLegacy: true))
             {
                 _historyEntries.Add(entry);
             }
+            LoadDocuments();
         }
 
         private void LoadDocuments()
         {
-            _documentPaths.Clear();
-
-            foreach (string filePath in AttachmentPolicy.GetAllowedFilesFromFolder(AppPaths.GetPracticeDocumentsFolderPath(_practice)))
+            lstDocuments.BeginUpdate();
+            try
             {
-                _documentPaths.Add(filePath);
+                lstDocuments.Items.Clear();
+                lstDocuments.Groups.Clear();
+                btnOpenDocument.Enabled = false;
+                HashSet<string> linkedPaths = new(StringComparer.OrdinalIgnoreCase);
+                AddMailDocuments("Empfangen", "Eingehend");
+                AddMailDocuments("Gesendet", "Ausgehend");
+
+                ListViewGroup local = new("Ohne Versandzuordnung");
+                lstDocuments.Groups.Add(local);
+                foreach (string path in AttachmentPolicy.GetAllowedFilesFromFolder(AppPaths.GetPracticeDocumentsFolderPath(_practice)))
+                {
+                    if (!linkedPaths.Contains(path)) AddDocument(local, Path.GetFileName(path), path);
+                }
+
+                void AddMailDocuments(string title, string direction)
+                {
+                    ListViewGroup group = new(title);
+                    lstDocuments.Groups.Add(group);
+                    HashSet<string> shown = new(StringComparer.OrdinalIgnoreCase);
+                    foreach (MailHistoryEntry mail in _historyEntries.Where(entry => !entry.IsQueuedForSend &&
+                                 string.Equals(entry.Direction, direction, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        List<string> paths = mail.AttachmentPaths ?? [];
+                        List<string> names = mail.AttachmentFileNames ?? [];
+                        for (int i = 0; i < paths.Count; i++)
+                        {
+                            string path = paths[i];
+                            if (string.IsNullOrWhiteSpace(path)) continue;
+                            linkedPaths.Add(path);
+                            string name = names.Count == paths.Count && !string.IsNullOrWhiteSpace(names[i])
+                                ? names[i] : Path.GetFileName(path);
+                            if (shown.Add(path)) AddDocument(group, name, path);
+                        }
+
+                        if (paths.Count == names.Count && paths.All(path => !string.IsNullOrWhiteSpace(path))) continue;
+                        foreach (string name in names.Where(name => !string.IsNullOrWhiteSpace(name)))
+                        {
+                            if (!paths.Any(path => string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase)) &&
+                                shown.Add(name))
+                                AddDocument(group, name, null);
+                        }
+                    }
+                }
+
+                void AddDocument(ListViewGroup group, string name, string? path)
+                {
+                    bool available = path != null && File.Exists(path) && AttachmentPolicy.IsAllowedAttachmentPath(path);
+                    lstDocuments.Items.Add(new ListViewItem(available ? name : $"{name} (Datei nicht verfügbar)", group)
+                    {
+                        Tag = available ? path : null
+                    });
+                }
+            }
+            finally
+            {
+                lstDocuments.EndUpdate();
             }
         }
 
         private void OpenSelectedDocument()
         {
-            if (lstDocuments.SelectedItem is not string selectedDocument)
+            if (lstDocuments.SelectedItems.Count == 0 || lstDocuments.SelectedItems[0].Tag is not string selectedDocument)
             {
                 MessageBox.Show("Bitte wähle zuerst ein Dokument aus.", "Dokumente", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
@@ -687,36 +740,56 @@ namespace TherapieTerminPlaner
             };
         }
 
-        private void AddRow(
-            TableLayoutPanel layout,
-            int row,
-            string leftLabel,
-            Control leftControl,
-            string rightLabel,
-            Control rightControl)
+        private Control BuildFields(params (string Label, Control Field)[] fields)
         {
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 31));
-            layout.Controls.Add(CreateLabel(leftLabel), 0, row);
-            layout.Controls.Add(leftControl, 1, row);
-
-            if (!string.IsNullOrWhiteSpace(rightLabel))
+            TableLayoutPanel layout = new() { ColumnCount = 2, RowCount = fields.Length };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 119));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int row = 0; row < fields.Length; row++)
             {
-                layout.Controls.Add(CreateLabel(rightLabel), 2, row);
-                layout.Controls.Add(rightControl, 3, row);
+                var (label, field) = fields[row];
+                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, field == txtOpeningHours ? 54 : 30));
+                field.Dock = DockStyle.Fill;
+                layout.Controls.Add(CreateLabel(label), 0, row);
+                layout.Controls.Add(field, 1, row);
             }
+            return layout;
         }
 
-        private void AddFullWidthRow(
-            TableLayoutPanel layout,
-            int row,
-            string label,
-            Control control,
-            int height)
+        private Control BuildTaskOverview()
         {
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-            layout.Controls.Add(CreateLabel(label), 0, row);
-            layout.Controls.Add(control, 1, row);
-            layout.SetColumnSpan(control, 3);
+            List<string> lines = new();
+            if (_selectedTask is { } selected)
+            {
+                lines.Add(FormatTask(selected));
+                if (!string.IsNullOrWhiteSpace(selected.Description)) lines.Add(selected.Description);
+                if (!string.IsNullOrWhiteSpace(selected.Notes)) lines.Add(selected.Notes);
+            }
+
+            var otherTasks = new PracticeTaskStore().LoadOpenTasks().Where(task =>
+                string.Equals(task.PracticeId, _practice.Id, StringComparison.OrdinalIgnoreCase) && task.Id != _selectedTask?.Id);
+            foreach (PracticeTask task in otherTasks)
+            {
+                if (lines.Count > 0) lines.Add("");
+                lines.Add(FormatTask(task));
+            }
+
+            return new TextBox
+            {
+                ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window,
+                Text = lines.Count == 0 ? "Keine offenen Aufgaben." : string.Join(Environment.NewLine, lines)
+            };
+
+            static string FormatTask(PracticeTask task) => string.IsNullOrEmpty(task.DueDateText)
+                ? $"{task.Title} · {task.Status}"
+                : $"{task.Title} · {task.Status} · {task.DueDateText}";
+        }
+
+        private static void AddTile(TableLayoutPanel layout, string title, Color accent, Control content, int column, int row)
+        {
+            Control tile = TaskWorkFormBase.CreateTaskCard(title, accent, content);
+            tile.Margin = new Padding(0, 0, 10, 10);
+            layout.Controls.Add(tile, column, row);
         }
     }
 }

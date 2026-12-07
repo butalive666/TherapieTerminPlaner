@@ -2,7 +2,7 @@ namespace TherapieTerminPlaner
 {
     public class MailInboxMessage
     {
-        internal bool CanAssignToPractice { get; set; } = true;
+        internal string PracticeId { get; set; } = "";
         public string FromName { get; set; } = "";
         public string FromAddress { get; set; } = "";
         public string Subject { get; set; } = "";

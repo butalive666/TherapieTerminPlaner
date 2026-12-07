@@ -21,16 +21,33 @@ namespace TherapieTerminPlaner
                 return;
             }
             HelpNavigation helpNavigation = new();
+            UpdateInstallation? update = null;
             try
             {
                 AppDataInitializer.EnsureInitialized();
                 Application.AddMessageFilter(helpNavigation);
-                Application.Run(new MainForm());
+                MainForm mainForm = new();
+                Application.Run(mainForm);
+                update = mainForm.PendingUpdate;
             }
             finally
             {
                 Application.RemoveMessageFilter(helpNavigation);
                 LocalDataReset.CloseSession();
+            }
+
+            if (update != null)
+            {
+                try
+                {
+                    update.Start();
+                }
+                catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    update.Discard();
+                    MessageBox.Show("Das Update konnte nicht gestartet werden.\n\n" + error.Message,
+                        "TherapieTerminPlaner", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
     }

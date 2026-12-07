@@ -2,8 +2,10 @@ namespace TherapieTerminPlaner
 {
     internal enum HelpTopic
     {
-        Overview, QuickStart, MailSettings, Search, Practices, Mail, FirstContactMail, FirstContactPhone,
-        AppointmentConfirmation, AppointmentAttendance, Documents, Postal, Waiting, Review, Research, Data
+        Overview, QuickStart, MailSettings, WorkflowSettings, Search, Practices, Mail, FirstContactMail, FirstContactPhone,
+        AppointmentConfirmation, AppointmentAttendance, CalendarExport, Documents, Postal, AwaitMail, AwaitCallback,
+        Review, AnswerQuestion, PhoneCallback, Research, ResearchContactData, MailFollowUp, FollowUpNoResponse,
+        FollowUpWaitingList, Recontact, FeedbackAndVersions, Data
     }
 
     internal sealed record HelpSection(string Heading, string Text, string? Screenshot = null);
@@ -18,6 +20,28 @@ namespace TherapieTerminPlaner
         private const string MailProviderGuidance =
             "Für den Kontakt mit Praxen empfehlen wir ein GMX-Postfach oder einen vergleichbaren Anbieter mit IMAP und SMTP. " +
             "Die aktuelle Unterstützung für das Praxispostfach schließt Gmail (Google), iCloud Mail (Apple) und vergleichbare Konten aus.";
+
+        internal static HelpTopic? TopicForTask(string? type) => type switch
+        {
+            PracticeTaskTypes.FirstContactMail => HelpTopic.FirstContactMail,
+            PracticeTaskTypes.FirstContactPhone => HelpTopic.FirstContactPhone,
+            PracticeTaskTypes.ResearchContactPath => HelpTopic.Research,
+            PracticeTaskTypes.ResearchContactData => HelpTopic.ResearchContactData,
+            PracticeTaskTypes.FollowUpNoResponse => HelpTopic.FollowUpNoResponse,
+            PracticeTaskTypes.FollowUpWaitingList => HelpTopic.FollowUpWaitingList,
+            PracticeTaskTypes.Recontact => HelpTopic.Recontact,
+            PracticeTaskTypes.PhoneCallback => HelpTopic.PhoneCallback,
+            PracticeTaskTypes.ReviewReply => HelpTopic.Review,
+            PracticeTaskTypes.AnswerQuestion => HelpTopic.AnswerQuestion,
+            PracticeTaskTypes.SendDocuments => HelpTopic.Documents,
+            PracticeTaskTypes.ReviewPostalDocuments => HelpTopic.Postal,
+            PracticeTaskTypes.ConfirmAppointment => HelpTopic.AppointmentConfirmation,
+            PracticeTaskTypes.AttendAppointment => HelpTopic.AppointmentAttendance,
+            PracticeTaskTypes.CalendarExport => HelpTopic.CalendarExport,
+            PracticeTaskTypes.AwaitPracticeMail => HelpTopic.AwaitMail,
+            PracticeTaskTypes.AwaitPracticeCall => HelpTopic.AwaitCallback,
+            _ => null
+        };
 
         internal static readonly HelpSection[] FirstStart =
         [
@@ -35,22 +59,27 @@ namespace TherapieTerminPlaner
             new("Praxen finden und übernehmen",
                 "Öffne Online-Suche und gib eine PLZ oder einen Ort ein. Wähle den Radius und eine verfügbare Quelle, zum Beispiel 116117. " +
                 "Prüfe die Ergebnisse und übernimm passende Praxen. Sie erscheinen in den Rohdaten und die App legt passende Erstaufgaben an. " +
-                "Über Hilfe oder F1 findest du die Anleitung später jederzeit wieder.")
+                "Im Dashboard öffnen die Aufgabenkacheln das passende Bearbeitungsfenster. Über Hilfe oder F1 findest du die Anleitung jederzeit wieder.")
         ];
 
         internal static readonly HelpChapter[] Chapters =
         [
             new(HelpTopic.Overview, "Dashboard und Aufgaben",
             [
-                new("Mit dem nächsten Schritt anfangen",
-                    "Im Dashboard stehen die nächste Aufgabe und die Kacheln für die einzelnen Aufgabenarten. Klicke auf eine Kachel, " +
-                    "um die zugehörigen Aufgaben zu öffnen. Der Tab Aufgaben zeigt die Aufgaben als Liste. Im Kalender siehst du geplante Aufgaben und Termine."),
+                new("Navigation über Kacheln",
+                    "Die Kacheln mit Symbolen oben öffnen Online-Suche, Einstellungen, Posteingang, Postausgang, Rohdaten und die Programmfunktionen. " +
+                    "Darunter wechselst du über die Tab-Kacheln zwischen den geöffneten Bereichen. Der aktive Tab ist blau hervorgehoben. " +
+                    "Zusätzliche Tabs schließt du über das × auf der Kachel."),
+                new("Aufgaben bearbeiten oder Praxisdetails öffnen",
+                    "Im Dashboard öffnen Nächste Aufgabe und die Kacheln der Aufgabenarten das jeweilige Bearbeitungsfenster. " +
+                    "Der Tab Aufgaben zeigt offene Aufgaben als Liste. Ein Klick auf eine Zeile öffnet die Praxisdetails mit der ausgewählten Aufgabe. " +
+                    "Im Kalender unter den Tabs stehen geplante Aufgaben und Termine."),
                 new("Durch mehrere Aufgaben wechseln",
                     "In vielen Aufgabenfenstern wechselst du mit Zurück, Weiter oder Zufall die Praxis. Die Kontaktkachel zeigt die Daten der aktuellen Praxis. " +
                     "Über die offenen Aufgaben derselben Praxis kannst du direkt zu einem verwandten Vorgang wechseln."),
                 new("Hilfe für das aktuelle Fenster",
-                    "Die Schaltfläche Hilfe befindet sich rechts neben Postausgang. F1 öffnet die Hilfe am passenden Kapitel, wenn du beispielsweise " +
-                    "eine Terminbestätigung, eine Unterlagenaufgabe oder die Mail-Einstellungen geöffnet hast."),
+                    "Die Kachel Hilfe befindet sich oben neben Feedback & Kontakt. In einem Aufgabenfenster öffnet F1 das Kapitel zur angezeigten Aufgabe. " +
+                    "Links in der Hilfe kannst du jederzeit zu einem anderen Kapitel wechseln."),
                 new("Dashboard mit Beispieldaten", "", "dashboard.png")
             ]),
             new(HelpTopic.QuickStart, "Erste Schritte", FirstStart),
@@ -71,6 +100,15 @@ namespace TherapieTerminPlaner
                     "Das Intervall 0 lässt den regelmäßigen Abruf aus. Dort findest du auch den Versandabstand und den Standardordner für Anhänge."),
                 new("Mail-Einstellungen mit fiktiven Adressen", "", "einstellungen-mail.png")
             ]),
+            new(HelpTopic.WorkflowSettings, "Einstellungen für den Ablauf",
+            [
+                new("Fristen und Pausen festlegen",
+                    "Unter Einstellungen → Ablauf legst du fest, wann nach einer Mail erneut nachgefragt wird, wie lange abgewählte Mails pausieren " +
+                    "und wann ein weiterer Anruf oder ein eigener Rückruf fällig wird. Scrolle für die weiteren Felder nach unten."),
+                new("Mailabruf, Versand und Ordner einstellen",
+                    "Aktiviere bei Bedarf den Mailabruf beim Start oder setze ein regelmäßiges Abrufintervall. Bei 0 ist der regelmäßige Abruf aus. " +
+                    "Hier stellst du auch den Abstand zwischen gesendeten Mails und den Standardordner für Anhänge ein. Über Speichern übernimmst du die Änderungen.")
+            ]),
             new(HelpTopic.Search, "Online-Suche",
             [
                 new("Suchgebiet und Quellen wählen",
@@ -85,22 +123,23 @@ namespace TherapieTerminPlaner
                     "Dort legst du auch fest, ob OpenStreetMap / Overpass, Internetsuche, KV-Register und Kliniken im Suchfenster auswählbar sind."),
                 new("Suchmaske mit freigegebenen Feldern und Quellen", "", "online-suche.png")
             ]),
-            new(HelpTopic.Practices, "Rohdaten und Praxisdateien",
+            new(HelpTopic.Practices, "Rohdaten und Praxisdetails",
             [
                 new("Praxen pflegen",
-                    "Öffne Rohdaten, um Praxen zu erfassen, zu bearbeiten oder aus einer CSV zu importieren. Prüfe besonders die E-Mail-Adresse und die Telefonnummer. " +
-                    "Diese Daten entscheiden mit über den vorgeschlagenen Erstkontakt. Der CSV-Export speichert seine Datei am von dir ausgewählten Ort."),
-                new("Empfangene Dateien ansehen",
-                    "In den Aufgabenfenstern mit linker Kontaktkachel öffnet Dateien der Praxis die gespeicherten Anhänge dieser Praxis. " +
-                    "Name und Größe stehen in der Liste. Ein Doppelklick öffnet das Dokument oder Bild mit der Windows-Standardanwendung. " +
-                    "Identische Anhänge werden anhand ihres Inhalts erkannt. Die Ansicht dient zum Nachlesen und Öffnen."),
-                new("Rohdaten mit Beispielpraxen", "", "rohdaten.png")
+                    "Öffne Rohdaten, um Praxen anzulegen oder per CSV zu importieren. Ein Klick auf eine Praxiszeile öffnet die Praxisdetails. " +
+                    "Dort stehen Kontaktdaten und Öffnungszeiten, Status und Wiedervorlage, Notizen, Aufgaben, Mailverlauf und Dokumente in eigenen Kacheln. " +
+                    "Änderungen an den Praxisdaten übernimmst du mit Speichern."),
+                new("Gesendete und empfangene Dokumente öffnen",
+                    "Die Dokumentenkachel gruppiert Anhänge als Empfangen oder Gesendet. Dateien ohne Zuordnung zu einer Mail stehen unter Ohne Versandzuordnung. " +
+                    "Wähle eine verfügbare Datei und klicke auf Öffnen oder benutze einen Doppelklick. Im Mailverlauf kannst du die zugehörigen Nachrichten nachlesen."),
+                new("Praxisdetails mit Beispieldaten", "", "praxisdetails.png")
             ]),
             new(HelpTopic.Mail, "Posteingang und Postausgang",
             [
                 new("Mail lesen und auswerten",
                     "Öffne Posteingang und klicke bei Bedarf auf Abrufen. Wähle eine Nachricht für die Vorschau. Die App wertet neue Mails regelbasiert aus und ordnet " +
-                    "passende Nachrichten Praxen zu. Daraus können neue Aufgaben entstehen. Im Kontaktverlauf einer Praxis stehen die zugeordneten lokalen Vorgänge."),
+                    "passende Nachrichten Praxen zu. Bei einer anderen Absenderadresse kann sie die Praxis über den Mailverlauf, eine bereits bekannte Adresse oder eine eindeutige Praxisdomain erkennen. " +
+                    "Daraus können neue Aufgaben entstehen. Im Mailverlauf steht der tatsächliche Absender."),
                 new("Antwort vorbereiten und Versand prüfen",
                     "Über Antworten lässt sich eine Mail vorbereiten. Eine in den Postausgang gestellte Mail kann die App automatisch senden. " +
                     "Der Versandabstand gilt für mehrere Nachrichten. Gesendete Mails findest du unter Postausgang → Gesendet. Dort kannst du Empfänger, Betreff und Klartext nachlesen."),
@@ -109,10 +148,10 @@ namespace TherapieTerminPlaner
                     "prüfe die Zustellung vor einem erneuten Sendeversuch."),
                 new("Gesendete Beispielmail im Postausgang", "", "postausgang.png")
             ]),
-            new(HelpTopic.FirstContactMail, "Erstkontakt und Nachfassen per Mail",
+            new(HelpTopic.FirstContactMail, "Erstkontakt Mail",
             [
                 new("Vorschau prüfen und auswählen",
-                    "Öffne Erstkontakt Mail oder Mail-Nachfassen im Dashboard. Markiere die zu versendenden Aufgaben in der Liste. " +
+                    "Öffne Erstkontakt Mail im Dashboard. Markiere die zu versendenden Aufgaben in der Liste. " +
                     "Wähle eine Zeile, um rechts den Empfänger und den vorgeschlagenen Mailtext zu prüfen. Vorlagen bearbeitest du unter Einstellungen → Mailvorlagen."),
                 new("Senden oder auf später setzen",
                     "Mails senden zeigt die Anzahl der markierten Aufgaben. Bestätige erst nach der Prüfung. Die App hält den eingestellten Abstand zwischen Mails ein " +
@@ -150,7 +189,8 @@ namespace TherapieTerminPlaner
             new(HelpTopic.AppointmentAttendance, "Termin wahrnehmen",
             [
                 new("Anstehenden Termin auswählen",
-                    "Die Kachel Termin wahrnehmen zeigt bestätigte Termine. Wähle links einen Termin. Dort findest du Datum, Resttage, Kontakt und Adresse. " +
+                    "Die Kachel Termin wahrnehmen zählt fällige Termine und zeigt Termine der nächsten sieben Tage als roten Zusatz, etwa 0 +2 Termine. " +
+                    "Heutige Termine zählen zur ersten Zahl. Wähle im Aufgabenfenster links einen Termin. Dort findest du Datum, Resttage, Kontakt und Adresse. " +
                     "Rechts steht die jeweilige Checkliste für die Vorbereitung."),
                 new("Vorbereitung abhaken und mitnehmen",
                     "Wähle Präsenz oder Online und ergänze eigene Fragen, Unterlagen, Anfahrt oder Meeting-Link. Die App speichert die Checkliste zum Termin. " +
@@ -172,51 +212,147 @@ namespace TherapieTerminPlaner
                     "Per Post senden führt zur Posterinnerung. Mit Zurücksetzen kannst du die Auswahl vor dem Versand verwerfen."),
                 new("Unterlagen-Aufgabe mit Antwortvorschau", "", "unterlagen.png")
             ]),
-            new(HelpTopic.Postal, "Postversand und Erinnerung",
+            new(HelpTopic.Postal, "Postversand prüfen",
             [
-                new("Posterinnerung vorbereiten",
+                new("Postversand bestätigen",
                     "Wähle in der Unterlagen-Aufgabe Per Post senden. Prüfe die Empfängeradresse, die Dateiliste und die Anzahl der Kalendertage. " +
-                    "Die Voreinstellung sind zwei Tage. Klicke auf Kalendereintrag mit Checkliste vormerken und anschließend im Aufgabenfenster auf Senden."),
-                new("Checkliste und Folgeaufgabe nutzen",
-                    "Die App sendet eine .ics-Datei und die HTML-Checkliste an deine eingestellte Kalenderadresse. Öffne die HTML-Datei im Browser, um die Punkte abzuhaken. " +
-                    "Packe und verschicke den Brief selbst. Die Aufgabe Postversand prüfen erinnert dich am gewählten Datum daran, den Versand zu kontrollieren.")
+                    "Die Voreinstellung sind zwei Tage. Postalisch versendet schließt die Unterlagen-Aufgabe ab und legt Postversand prüfen zum gewählten Datum an. " +
+                    "Bis zur Fälligkeit steht sie auf der Dashboard-Kachel unter geplant."),
+                new("Kalendereintrag und Checkliste per Mail erhalten",
+                    "Aktiviere im Postdialog bei Bedarf Kalenderexport mit Checkliste. Mit Postalisch versendet sendet die App eine .ics-Datei " +
+                    "und die HTML-Checkliste an deine Kalenderadresse und legt Postversand prüfen an. Mit Schließen verwirfst du die Auswahl im Postdialog. " +
+                    "Öffne die HTML-Datei im Browser, um die Punkte abzuhaken. Den Brief verschickst du selbst."),
+                new("Fällige Erinnerung abschließen",
+                    "Öffne Postversand prüfen im Dashboard. Vergleiche Adresse und Checkliste mit deinem Postversand. Klicke auf Erledigt, sobald du die Erinnerung abgearbeitet hast.")
             ]),
-            new(HelpTopic.Waiting, "Auf Antwort oder Rückruf warten",
+            new(HelpTopic.AwaitMail, "Auf Mailantwort warten",
             [
-                new("Wartende Aufgaben im Überblick",
-                    "Unter Auf Mailantwort warten und Auf Rückruf warten stehen Vorgänge, bei denen die Praxis am Zug ist. " +
-                    "Öffne die Kachel, wähle die Praxis und lies den Anlass der Rückfrage oder Rückrufbitte."),
-                new("Nach Eingang abschließen",
-                    "Wenn die Antwort oder der Rückruf eingegangen ist, kannst du die Warteaufgabe über Antwort erhalten oder Rückruf erhalten erledigen. " +
-                    "Der Mailimport kann eine passende Mail-Warteaufgabe ebenfalls schließen.")
+                new("Anlass der Rückfrage nachlesen",
+                    "Öffne Auf Mailantwort warten im Dashboard und wähle die Praxis. Unter der Liste steht, welche Rückmeldung noch aussteht."),
+                new("Eingang erfassen",
+                    "Eine zugeordnete Praxisantwort kann die Warteaufgabe beim Mailabruf schließen. Wenn du den Eingang selbst erfasst, wähle die Aufgabe und klicke auf Antwort erhalten. " +
+                    "Die eingegangene Mail findest du im Posteingang und nach der Zuordnung auch im Mailverlauf der Praxis.")
             ]),
-            new(HelpTopic.Review, "Antworten prüfen und Rückrufe",
+            new(HelpTopic.AwaitCallback, "Auf Rückruf warten",
+            [
+                new("Frist und Gesprächsanlass prüfen",
+                    "Öffne Auf Rückruf warten. Die Liste zeigt, seit wann du auf den Rückruf wartest und wann die Frist endet. Wähle die Praxis, um den bisherigen Anlass nachzulesen."),
+                new("Eingegangenen Rückruf erfassen",
+                    "Wenn ein Rückruf eingeht, wähle links die Aufgabe und halte rechts den Gesprächsverlauf fest. Die Notiz wird automatisch gespeichert. " +
+                    "Wähle die passenden Gesprächsausgänge und klicke auf Rückruf erfassen. Der Rückruf erscheint im Kontaktverlauf der Praxis."),
+                new("Wenn der Rückruf ausbleibt",
+                    "Nach Ablauf der Frist wird aus der Warteaufgabe ein fälliger telefonischer Rückruf. Die Gesprächsnotiz und der Leitfaden enthalten den Anlass. " +
+                    "Die Standardfrist beträgt 14 Tage. Du kannst sie unter Einstellungen → Ablauf → Auf Rückruf warten (Tage) ändern.")
+            ]),
+            new(HelpTopic.Review, "Antwort prüfen",
             [
                 new("Die Originalnachricht lesen",
-                    "Öffne Antwort / Rückfrage oder Telefonischer Rückruf. Vergleiche die erkannte Aufgabe mit der Mail im Kontaktverlauf. " +
-                    "Bei einem Rückruf prüfe links zuerst die Telefonnummer und mögliche Hinweise zur Reihenfolge, etwa erst nach der Eingangsbestätigung für Unterlagen."),
+                    "Öffne Antwort / Rückfrage im Dashboard. Vergleiche die erkannte Aufgabe mit der Originalmail im Kontaktverlauf und prüfe, ob die Praxis einen Termin, Unterlagen oder eine Rückmeldung erwartet."),
                 new("Den passenden Arbeitsweg wählen",
-                    "Nutze die Kacheln als Orientierung für die Bearbeitung und prüfe die offenen Aufgaben derselben Praxis. " +
-                    "Eine eigene Mail kannst du im Posteingang über Antworten vorbereiten. Für einen Anruf nutzt du die angezeigte Telefonnummer.")
+                    "Wähle im Aufgabenfenster die passende Aktion, etwa Rückfrage, Terminvorschläge oder Telefonischer Rückruf. Prüfe dabei die übrigen offenen Aufgaben derselben Praxis. " +
+                    "Bei einer Antwort per Mail kannst du den Entwurf vor dem Senden ergänzen.")
             ]),
-            new(HelpTopic.Research, "Kontakt recherchieren",
+            new(HelpTopic.AnswerQuestion, "Rückfrage beantworten",
+            [
+                new("Antwort vorbereiten",
+                    "Öffne Antwort / Rückfrage und lies die Frage im Kontaktverlauf. Über Rückfrage ergänzt du eigenen Text im Antwortentwurf. " +
+                    "Für Terminvorschläge wählst du Datum und Tageshälfte und fügst sie mit + hinzu. Wenn du Unterlagen separat nachreichen willst, wähle Unterlagen gefordert."),
+                new("Entwurf prüfen und senden",
+                    "Prüfe den Antworttext und die Empfängeradresse. Klicke auf Senden, sobald die Mail fertig ist. Mit Zurücksetzen verwirfst du die vorbereitete Auswahl vor dem Versand.")
+            ]),
+            new(HelpTopic.PhoneCallback, "Telefonischer Rückruf",
+            [
+                new("Telefonnummer und Anlass prüfen",
+                    "Öffne Telefonischer Rückruf und prüfe links die Telefonnummer, den Anlass und die Hinweise im Kontaktverlauf."),
+                new("Rückruf vorbereiten und abschließen",
+                    "Wähle die Themen für dein Telefonat und öffne Leitfaden anzeigen. Dort stehen der Leitfaden, die Telefonnummern und deine Gesprächsnotiz. " +
+                    "Die Notiz wird automatisch gespeichert. Wähle unten den Gesprächsausgang und klicke auf Ergebnis speichern. " +
+                    "Beim Termin wählst du das Datum im Kalender und tippst die Uhrzeit ein. Bei der Warteliste kannst du eine Wartezeit in Tagen, Wochen oder Monaten angeben. " +
+                    "Bei 0 gilt die Standardfrist für die nächste Nachfrage. Termin, Unterlagen, Warteliste und ausstehende Rückmeldung kannst du kombinieren.")
+            ]),
+            new(HelpTopic.Research, "Kontaktweg prüfen",
             [
                 new("Kontaktmöglichkeit ermitteln",
-                    "Öffne Recherche im Dashboard, wenn für eine Praxis ein geeigneter Kontaktweg oder Kontaktdaten fehlen. " +
-                    "Prüfe die Website und vergleiche Mailadresse und Telefonnummer mit den Informationen der Praxis."),
+                    "Öffne Recherche im Dashboard, wenn unklar ist, wie du die Praxis erreichen kannst. Prüfe auf der Website, ob die Praxis Anfragen per Mail, Telefon oder über einen anderen Weg entgegennimmt."),
                 new("Verifizierte Kontaktdaten übernehmen",
-                    "Trage die bestätigten Angaben in den Rohdaten der Praxis ein. Öffne danach das Dashboard und prüfe die vorgeschlagenen Aufgaben. " +
-                    "Über Dateien der Praxis kannst du auch bei Rechercheaufgaben bereits gespeicherte Anhänge ansehen.")
+                    "Trage bestätigte Angaben in den Praxisdetails ein. Prüfe anschließend im Dashboard, welche Aufgabe als Nächstes ansteht.")
+            ]),
+            new(HelpTopic.ResearchContactData, "Kontaktdaten recherchieren",
+            [
+                new("Fehlende oder ungültige Daten prüfen",
+                    "Öffne Recherche und prüfe, welche Angabe fehlt oder korrigiert werden muss. Vergleiche Mailadresse, Telefonnummer und Öffnungszeiten mit der Website der Praxis oder dem Eintrag bei 116117."),
+                new("Gefundene Angaben speichern",
+                    "Öffne die Praxis unter Rohdaten und trage die bestätigten Angaben in den Praxisdetails ein. Über Dateien der Praxis findest du im Recherchefenster gespeicherte Anhänge mit weiteren Kontakthinweisen.")
+            ]),
+            new(HelpTopic.MailFollowUp, "Mail-Nachfassen",
+            [
+                new("Grund und Termin prüfen",
+                    "In Mail-Nachfassen stehen Nachfragen nach einer ausgebliebenen Antwort, Wartelisten-Nachfragen und erneute Kontaktaufnahmen. " +
+                    "Geplante Einträge sind grau. Datum und Grund bleiben sichtbar. Ein Klick zeigt rechts die Mailvorschau und die ausführliche Begründung."),
+                new("Fällige Mails auswählen",
+                    "Prüfe Vorschau und Empfängeradresse. Über Mails senden verschickst du die markierten fälligen Mails. Mit Abgewählte pausieren setzt du abgewählte fällige Aufgaben zurück. " +
+                    "Geplante Einträge werden erst bei Fälligkeit zur Bearbeitung freigegeben.")
+            ]),
+            new(HelpTopic.FollowUpNoResponse, "Nachfrage bei keiner Antwort",
+            [
+                new("Ausstehende Antwort prüfen",
+                    "Öffne Mail-Nachfassen und wähle den Grund Keine Antwort. Prüfe im Mailverlauf, ob inzwischen eine Antwort eingegangen ist. " +
+                    "Bei einer fälligen Nachfrage kannst du nach Prüfung des Texts die markierte Mail senden."),
+                new("Frist für die nächste Nachfrage",
+                    "Nach dem Versand erhält die Aufgabe einen neuen Nachfasstag. Die Frist stellst du unter Einstellungen → Ablauf → Nachfrage ohne Antwort nach Tagen ein.")
+            ]),
+            new(HelpTopic.FollowUpWaitingList, "Warteliste nachfragen",
+            [
+                new("Status auf der Warteliste erfragen",
+                    "Öffne Mail-Nachfassen und wähle den Grund Warteliste. Prüfe das Datum und die zuletzt vereinbarte Wartezeit. " +
+                    "Wenn die Nachfrage fällig ist, prüfe die Vorschau und sende sie über Mails senden."),
+                new("Frist und Vorlage ändern",
+                    "Die Frist für die nächste Wartelisten-Nachfrage steht unter Einstellungen → Ablauf. Die Standardmail änderst du unter Einstellungen → Mailvorlagen.")
+            ]),
+            new(HelpTopic.Recontact, "Erneut Kontakt aufnehmen",
+            [
+                new("Vereinbarten Termin für die erneute Anfrage prüfen",
+                    "Unter Mail-Nachfassen steht diese Aufgabe mit dem Grund Erneute Anfrage. Lies den Anlass und die letzte Rückmeldung der Praxis. " +
+                    "Prüfe bei Fälligkeit, ob du weiterhin ein Erstgespräch suchst, und sende die vorbereitete Anfrage bei Bedarf."),
+                new("Auf die Antwort warten",
+                    "Nach dem Versand kann die App die Wiedervorlage als Nachfrage bei keiner Antwort weiterführen. Den nächsten Termin siehst du unter Mail-Nachfassen.")
+            ]),
+            new(HelpTopic.CalendarExport, "Kalenderexport",
+            [
+                new("Bestätigten Termin in den Kalender übernehmen",
+                    "Öffne die Kalenderexport-Aufgabe im Terminfenster. Prüfe den Termin, aktiviere Kalenderexport und klicke auf Senden. " +
+                    "Die Zieladresse für die Kalenderdatei steht unter Einstellungen → Mail → Kalenderexport an."),
+                new("Eintrag im Kalender öffnen",
+                    "Öffne die .ics-Datei im Zielpostfach, um den Eintrag zu übernehmen. Bei bestätigten Terminen kannst du unter Termin wahrnehmen auch separat die Checkliste mit Kalendereintrag senden.")
+            ]),
+            new(HelpTopic.FeedbackAndVersions, "Feedback und Programmversionen",
+            [
+                new("Feedback und Kontakt",
+                    "Öffne oben Feedback & Kontakt, gib deine Nachricht ein und klicke auf Nachricht senden. Die App versendet dein Feedback über das unter Einstellungen → Mail eingerichtete Konto an den Projektkontakt."),
+                new("Installierte Version und Versionshinweise",
+                    "Öffne Version & Historie, um deine installierte Version zu sehen. Wähle links eine veröffentlichte Version. Rechts stehen ihre Versionshinweise aus dem eingestellten GitHub-Kanal."),
+                new("Nach Updates suchen",
+                    "Nach Updates suchen prüft den unter Einstellungen → Debug gewählten Update-Kanal. Die App zeigt verfügbare Updates an. Die Installation eines neuen Releases startet erst nach deiner Bestätigung.")
             ]),
             new(HelpTopic.Data, "Daten und Debug",
             [
+                new("Lokale Daten und Mailauswertung",
+                    "Der TherapieTerminPlaner speichert Praxisdaten, Aufgaben, Notizen, Mailverläufe und Dateien lokal auf deinem Rechner. " +
+                    "Die automatische Mailauswertung erfolgt lokal anhand von Regeln und Stichwörtern. Die App nutzt dafür keine KI und sendet Mailinhalte, Anhänge oder Praxisdaten zur Auswertung an keinen externen Dienst. " +
+                    "Die App sendet keine Nutzungsstatistiken."),
+                new("Wann die App eine Internetverbindung nutzt",
+                    "Für den Mailabruf und Versand verbindet sich die App mit deinem eingerichteten Mailanbieter. Verschickte Nachrichten und deren ausgewählte Anhänge gehen an die jeweiligen Empfänger. Das gilt auch für Feedback und Kalenderexporte. " +
+                    "Die Online-Suche übermittelt die nötigen Suchangaben an die ausgewählten Suchdienste und lädt Kartendaten. Updates und die Versionshistorie rufen Veröffentlichungen bei GitHub ab."),
                 new("Den lokalen Speicherordner öffnen",
                     "Gib im Windows-Explorer %APPDATA%\\TherapieTerminPlaner ein. Dort liegen Einstellungen, SQLite-Datenbank, Mailverläufe und gespeicherte Praxisdateien. " +
                     "Die Originalmails im Serverpostfach kannst du weiter über Posteingang abrufen."),
                 new("Mail-Debug und Datenreset",
                     "Unter Einstellungen → Debug kannst du die Diagnosefenster aktivieren. Lokale Arbeitsdaten zurücksetzen entfernt nach Bestätigung Aufgaben, " +
                     "Praxisdaten, lokale Mailverläufe und Anhänge. Einstellungen und Vorlagen bleiben erhalten. Servermails bleiben im Postfach. " +
-                    "Der Import überspringt nach einem Reset Nachrichten, die vor dem Reset eingegangen sind.")
+                    "Der Import überspringt nach einem Reset Nachrichten, die vor dem Reset eingegangen sind."),
+                new("Schaltfläche Liste leeren einblenden",
+                    "Aktiviere unter Einstellungen → Debug die Option „Liste leeren“ im Aufgaben-Tab anzeigen und speichere. " +
+                    "Die Schaltfläche erscheint im Tab Aufgaben und löscht nach Bestätigung alle Aufgaben. Standardmäßig ist sie ausgeblendet.")
             ])
         ];
     }

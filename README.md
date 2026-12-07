@@ -26,7 +26,7 @@ Alternativ lässt sich [TherapieTerminPlaner.sln](TherapieTerminPlaner.sln) in V
 2. **Mail einrichten.** Unter **Einstellungen → Mail** werden Absender, Anmeldung, IMAP, SMTP und die optionale Empfängeradresse für Kalenderexporte eingerichtet. Unter **Ablauf** stehen der Mailabruf beim Start, das Abrufintervall und der Standardordner für Anhänge. Ein Intervall von `0` schaltet den regelmäßigen Abruf aus.
 3. **Aufgaben bearbeiten.** Das Dashboard zeigt die nächste Aufgabe, Aufgabenkacheln und den Kalender. Je nach vorhandenen Kontaktdaten schlägt die App für neu aufgenommene Praxen zuerst Mail, Telefon oder Recherche vor. In Aufgabenfenstern mit linkem Kontaktbereich öffnet **Dateien der Praxis** die Liste der gespeicherten empfangenen Anhänge.
 
-Beim ersten Start führt eine Kurzhilfe durch die Mail-Einrichtung und die Online-Suche. Über **Hilfe** neben **Postausgang** und über **F1** erreichst du die ausführliche Anleitung mit Beispielen und Screenshots. In Aufgabenfenstern öffnet F1 das passende Kapitel.
+Beim ersten Start führt eine Kurzhilfe durch die Mail-Einrichtung und die Online-Suche. Über **Hilfe** in der oberen Leiste und über **F1** erreichst du die ausführliche Anleitung mit Beispielen und Screenshots. In Aufgabenfenstern öffnet F1 das passende Kapitel.
 
 ## Wie die Abläufe zusammenhängen
 
@@ -45,7 +45,7 @@ Aus einer erledigten Terminbestätigung entsteht **Termin wahrnehmen**. Dort ste
 ### Unterlagen, Postversand und Postausgang
 
 - **Per Mail senden** bereitet die Antwort mit Anhangsliste, Grußformel und ursprünglicher Nachricht vor. **Senden** verschickt die Mail. Bei Bedarf teilt die App die Anhänge in nummerierte, zusammengehörige Nachrichten auf. Die Standardgrenze beträgt 10 MB je fertig kodierter Nachricht und ist unter **Einstellungen → Mail → Mailgröße (MB)** einstellbar. Zu große einzelne Dateien werden gemeldet.
-- **Per Post senden** bereitet eine Erinnerung vor, standardmäßig in zwei Kalendertagen. **Senden** mailt den Kalendereintrag und die im Browser abhakbare HTML-Checkliste an die Exportadresse. Daraus entsteht die Aufgabe **Postversand prüfen**. Den Brief verschickt der Nutzer selbst.
+- Unter **Per Post senden** legt **Postalisch versendet** die Aufgabe **Postversand prüfen** zum gewählten Datum an, standardmäßig in zwei Kalendertagen. Ist **Kalenderexport mit Checkliste** aktiviert, sendet die App bei der Bestätigung zusätzlich eine Mail mit dem Kalendereintrag und der HTML-Checkliste. Den Brief verschickt der Nutzer selbst.
 - Auf explizit in den **Postausgang** gestellte Nachrichten prüft die App beim Start und regelmäßig während des Betriebs. Der konfigurierte Abstand zwischen Mails gilt auch für aufgeteilte Unterlagenmails. **Postausgang → Gesendet** zeigt die lokal protokollierten Nachrichten im Klartext. Bei unklarer SMTP-Annahme kann eine manuelle Prüfung erforderlich sein. Bereits als erfolgreich versendet gespeicherte Teile eines Unterlagenversands werden beim Fortsetzen übersprungen.
 
 ### Online-Suche
@@ -54,7 +54,32 @@ Die Suche kann über den 116117-Browser-Assistenten und OpenStreetMap / Overpass
 
 Unter **Einstellungen → Debug → Online-Suche** lässt sich getrennt festlegen, ob **Suchbegriffe** und **Fachrichtung** bearbeitbar sind und ob **OpenStreetMap / Overpass**, **Internetsuche**, **KV-Register** und **Kliniken / Ambulanzen / MVZ** im Suchfenster zur Auswahl stehen. Die Anbieter für Internetsuche, KV-Register und Klinikquellen sind im aktuellen Stand als Platzhalter vorbereitet. Bei der Übernahme von Treffern führt die App passende vorhandene Praxiseinträge mit den neuen Quelldaten zusammen.
 
-Bei einer frischen Einrichtung sind die Optionen unter **Debug** ausgeschaltet. Die Online-Suche startet mit den vorgegebenen Suchbegriffen, der vorgegebenen Fachrichtung und der Quelle **116117**. Weitere Quellen und Änderungen an den Suchfeldern lassen sich einzeln freigeben.
+Bei einer frischen Einrichtung sind die Debug-Optionen für Mail und Online-Suche ausgeschaltet. Die Online-Suche startet mit den vorgegebenen Suchbegriffen, der vorgegebenen Fachrichtung und der Quelle **116117**. Weitere Quellen und Änderungen an den Suchfeldern lassen sich einzeln freigeben.
+
+### Programmupdates
+
+**Nach Updates suchen** steht in der oberen Leiste zwischen **Feedback & Kontakt** und **Version & Historie** und prüft den gespeicherten GitHub-Kanal. **Version & Historie** zeigt die installierte Version und die veröffentlichten Versionshinweise dieses Kanals. Unter **Einstellungen → Debug → Programmupdates** kannst du den Kanal wechseln und ebenfalls nach Updates suchen. **Privaten Update-Kanal verwenden** ist standardmäßig eingeschaltet. Ein neuer Release wird erst nach Bestätigung heruntergeladen und installiert.
+
+Die Installation setzt die portable Einzeldatei aus dem Profil **UpdateRelease** und einen beschreibbaren Programmordner voraus. Bei einem älteren ZIP-Build muss die portable EXE einmal manuell eingerichtet werden. Der Updater prüft den SHA-256-Wert von GitHub sowie Dateiversion und Architektur, schließt den Planer regulär und tauscht die Programmdatei aus. Die bisherige EXE liegt danach im selben Ordner mit der Endung `.previous`. Termine, Einstellungen und Anhänge liegen separat im Benutzerprofil.
+
+Die Programmversion steht in [TherapieTerminPlaner.csproj](TherapieTerminPlaner.csproj). Erhöhe dort vor jedem Release `<Version>` und ergänze die Änderungen in [CHANGELOG.md](CHANGELOG.md). Das .NET SDK übernimmt die Nummer für die Assembly und die Windows-Dateieigenschaften.
+
+Führe für einen Windows-x64-Release im Projektordner die folgenden Befehle mit dem vorgesehenen Update-Repository aus.
+
+```powershell
+$version = dotnet msbuild .\TherapieTerminPlaner.csproj -nologo -getProperty:Version
+if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Die Projektversion ist ungültig.' }
+$releaseDir = ".\dist\release-$version"
+dotnet publish .\TherapieTerminPlaner.csproj -c Release -p:PublishProfile=UpdateRelease -p:UpdatePrivateRepository=EIGENTUEMER/PRIVATES-REPO -o $releaseDir
+if ($LASTEXITCODE -ne 0) { throw 'Der Release-Build ist fehlgeschlagen.' }
+Copy-Item "$releaseDir\TherapieTerminPlaner.exe" "$releaseDir\TherapieTerminPlaner-win-x64.exe"
+```
+
+Veröffentliche auf GitHub einen regulären Release mit dem Tag `v$version` auf dem Commit, aus dem die EXE gebaut wurde. Hänge `TherapieTerminPlaner-win-x64.exe` an und übernimm den passenden Eintrag aus der Änderungshistorie als Release-Beschreibung. Die App zeigt diese Beschreibung beim Update an. Verwende für eine x86-Ausgabe `-r win-x86` und nenne das Asset `TherapieTerminPlaner-win-x86.exe`.
+
+- Für den privaten Kanal die Windows-Benutzervariable `TTP_UPDATE_GITHUB_TOKEN` setzen. Ein fein abgestufter Token braucht für das gewählte Repo **Contents: Read**. Den Token lokal behandeln wie ein Passwort.
+- Für den öffentlichen Kanal beim Veröffentlichen `-p:UpdatePublicRepository=EIGENTUEMER/DOWNLOAD-REPO` hinzufügen. Öffentliche Releases werden ohne Token abgerufen.
+- Die Repository-Namen lassen sich über die Windows-Benutzervariablen `TTP_UPDATE_PRIVATE_REPO` und `TTP_UPDATE_PUBLIC_REPO` im Format `EIGENTUEMER/REPOSITORY` vorgeben. Beim Start aus einer Entwicklungsumgebung oder einer Shell haben die dort gesetzten Prozessvariablen Vorrang.
 
 ## Wo speichert die App welche Daten?
 

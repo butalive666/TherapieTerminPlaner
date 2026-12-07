@@ -63,7 +63,17 @@ namespace TherapieTerminPlaner
                 BackgroundColor = SystemColors.Window
             };
 
-            dgvPractices.CellDoubleClick += dgvPractices_CellDoubleClick;
+            dgvPractices.CellMouseClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.ColumnIndex >= 0 && e.RowIndex >= 0)
+                    OpenPracticeDetails(dgvPractices.Rows[e.RowIndex]);
+            };
+            dgvPractices.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode != Keys.Enter) return;
+                e.SuppressKeyPress = true;
+                OpenPracticeDetails(dgvPractices.CurrentRow);
+            };
             root.Controls.Add(dgvPractices, 0, 1);
 
             lblStatus = new Label
@@ -338,16 +348,6 @@ namespace TherapieTerminPlaner
             return dgvPractices.CurrentRow?.DataBoundItem as PracticeEntry;
         }
 
-        private void dgvPractices_CellDoubleClick(object? sender, DataGridViewCellEventArgs e)
-        {
-            if (e.RowIndex < 0)
-            {
-                return;
-            }
-
-            EditSelectedPractice();
-        }
-
         private void btnAdd_Click(object? sender, EventArgs e)
         {
             PracticeEntry practice = new()
@@ -371,18 +371,17 @@ namespace TherapieTerminPlaner
             MessageBox.Show($"Praxis gespeichert.\n\nNeu: {result.Added}\nZusammengeführt: {result.Merged}", "Rohdaten", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        private void EditSelectedPractice()
+        private void OpenPracticeDetails(DataGridViewRow? row)
         {
-            PracticeEntry? practice = GetSelectedPractice();
-
-            if (practice == null)
+            if (row?.DataBoundItem is not PracticeEntry selected ||
+                _store.LoadPractices().FirstOrDefault(candidate => candidate.Id == selected.Id) is not { } practice)
             {
                 return;
             }
 
-            using PracticeEditForm form = new(practice);
+            using PracticeDetailsForm form = new(practice);
 
-            if (form.ShowDialog(this) != DialogResult.OK)
+            if (form.ShowDialog(FindForm() ?? (IWin32Window)this) != DialogResult.OK)
             {
                 return;
             }

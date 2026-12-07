@@ -14,6 +14,7 @@ namespace TherapieTerminPlaner
         private bool _loadingPracticeDocuments;
 
         internal PracticeTask? RequestedTask { get; private set; }
+        internal string? CurrentHelpTaskType { get; private set; }
 
         protected Panel ContentPanel { get; private set; } = null!;
         protected Label HeaderLabel { get; private set; } = null!;
@@ -121,6 +122,7 @@ namespace TherapieTerminPlaner
 
         protected void ShowPracticeTasks(PracticeTask? current, PracticeEntry? practice = null)
         {
+            CurrentHelpTaskType = current?.Type;
             PracticeTask[] tasks = current != null
                 ? GetOpenPracticeTasks(current.PracticeId).ToArray()
                 : [];
@@ -221,7 +223,7 @@ namespace TherapieTerminPlaner
             return card;
         }
 
-        protected static void AddTaskTile(TableLayoutPanel layout, Control tile, int column, int row, int columnSpan = 1)
+        protected internal static void AddTaskTile(TableLayoutPanel layout, Control tile, int column, int row, int columnSpan = 1)
         {
             const int gap = 8;
             tile.Margin = new Padding(0, 0, column + columnSpan == layout.ColumnCount ? 0 : gap,
@@ -231,6 +233,22 @@ namespace TherapieTerminPlaner
             {
                 layout.SetColumnSpan(tile, columnSpan);
             }
+        }
+
+        private protected DocumentDeliveryDecision ConfirmDelivery(DocumentDispatchPart part)
+        {
+            DialogResult decision = MessageBox.Show(this,
+                $"Der letzte Versand von „{part.Subject}“ hat einen unklaren Status. Prüfe die Zustellung mit der folgenden Nachrichten-ID.\n\n" +
+                $"{part.MessageId}\n\nIst die Nachricht angekommen?\n\n" +
+                "Ja übernimmt sie als gesendet. Wähle Nein nur, wenn der Versand sicher fehlgeschlagen ist. " +
+                "Dieser Teil wird dann erneut gesendet. Abbrechen lässt den Status offen.",
+                "Zustellung prüfen", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button3);
+            return decision switch
+            {
+                DialogResult.Yes => DocumentDeliveryDecision.Delivered,
+                DialogResult.No => DocumentDeliveryDecision.Resend,
+                _ => DocumentDeliveryDecision.Cancel
+            };
         }
 
         protected string? ConfirmTaskMailSend(MailSettings settings, int count)

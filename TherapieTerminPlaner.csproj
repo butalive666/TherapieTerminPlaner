@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Das .NET SDK leitet Assembly- und Dateiversion daraus ab. Der GitHub-Tag verwendet dieselbe Nummer mit v-Präfix. -->
+    <Version>1.0.2</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,15 +15,27 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Rules\MailAnalysisRules.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Rules\MailAnalysisRules.json" CopyToOutputDirectory="PreserveNewest">
+      <CopyToPublishDirectory Condition="'$(PublishSingleFile)' == 'true'">Never</CopyToPublishDirectory>
+    </None>
+    <EmbeddedResource Include="Rules\MailAnalysisRules.json" LogicalName="TherapieTerminPlaner.Rules.MailAnalysisRules.json" />
+    <EmbeddedResource Include="Tools\InstallUpdate.ps1" LogicalName="TherapieTerminPlaner.InstallUpdate.ps1" />
     <EmbeddedResource Include="Help\Screenshots\*.png"
                       LogicalName="TherapieTerminPlaner.Help.Screenshots.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="PrivateUpdateRepository" Value="$(UpdatePrivateRepository)" />
+    <AssemblyMetadata Include="PublicUpdateRepository" Value="$(UpdatePublicRepository)" />
+    <AssemblyMetadata Include="PortableUpdatesEnabled" Value="$(PortableUpdatesEnabled)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="MailKit" Version="4.17.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.8" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3124.44" />
+    <!-- MailKit zieht transitiv PKCS 8.0.1 ein. Ab 8.0.2 sind die gemeldeten Sicherheitslücken behoben. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
   </ItemGroup>
 
   <Target Name="RemoveUnusedWebView2WpfReference" BeforeTargets="ResolveAssemblyReferences">

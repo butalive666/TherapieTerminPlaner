@@ -39,8 +39,15 @@ namespace TherapieTerminPlaner
     internal sealed record DocumentDispatchPlan(string SenderAddress, string RecipientAddress, string RecipientName,
         string SourceHistoryId, string SourceMessageId, PostalDocumentReminder? Reminder, List<DocumentDispatchPart> Parts)
     {
-        internal string MailType => Reminder == null ? "Unterlagen senden" : "Kalenderexport Postversand";
+        public string ReplyMailType { get; init; } = "";
+        public PracticeTask? FollowUpTask { get; init; }
+        public PracticeTask[]? FollowUpTasks { get; init; }
+
+        internal string MailType => Reminder != null ? "Kalenderexport Postversand" :
+            ReplyMailType.Length > 0 ? ReplyMailType : "Unterlagen senden";
         internal bool CanReset => Parts.All(part => part.State == DocumentMailState.Pending);
+        internal IReadOnlyList<PracticeTask> ReplyFollowUps => FollowUpTasks ??
+            (FollowUpTask is { } task ? [task] : []);
 
         internal string ReplyMessageId(DocumentDispatchPart part) =>
             SourceMessageId.Length > 0 ? SourceMessageId : part.Number > 1 ? Parts[0].MessageId : "";
@@ -61,6 +68,26 @@ namespace TherapieTerminPlaner
             "Briefmarken bzw. Porto nach Größe und Gewicht prüfen",
             "Brief einwerfen oder abgeben und Versanddatum bzw. Einlieferungsbeleg festhalten"
         ];
+
+        internal PracticeTask CreateTask(PracticeTask original, string? calendarUid = null) => new()
+        {
+            Id = $"{original.Id}-{PracticeTaskTypes.ReviewPostalDocuments}",
+            PracticeId = original.PracticeId,
+            Type = PracticeTaskTypes.ReviewPostalDocuments,
+            Title = Title,
+            Description = "Prüfen, ob die Unterlagen an die Praxis verschickt wurden.",
+            Channel = "Post",
+            DueAt = Date,
+            PriorityBase = original.PriorityBase,
+            DisplayLane = original.DisplayLane,
+            ColorKey = "Documents",
+            IsFollowUp = true,
+            Source = "Unterlagen per Post",
+            CalendarExportEnabled = calendarUid != null,
+            CalendarExportedAt = calendarUid != null ? DateTime.Now : null,
+            CalendarUid = calendarUid ?? "",
+            Notes = ToText()
+        };
 
         internal string ToText() =>
             $"Empfängeradresse:\r\n{Address}\r\n\r\n" +
@@ -106,6 +133,26 @@ namespace TherapieTerminPlaner
             ? Math.Min(settings.MessageSizeLimitMb, MailSettings.MaximumMessageSizeMb) : MailSettings.DefaultMessageSizeMb;
 
         internal static long SizeLimitBytes(MailSettings settings) => SizeLimitMb(settings) * 1_000_000L;
+
+        internal static DocumentDispatchPlan PrepareTaskReply(MailSettings settings, PracticeEntry practice,
+            MailHistoryEntry source, string mailType, string body, PracticeTask[] followUps)
+        {
+            if (!MailAddress.TryCreate(source.From, out MailAddress? recipient))
+            {
+                throw new InvalidOperationException("Die ursprüngliche Mail enthält keine gültige Absenderadresse.");
+            }
+
+            string subject = string.IsNullOrWhiteSpace(source.Subject) ? mailType :
+                source.Subject.StartsWith("Re:", StringComparison.OrdinalIgnoreCase) ? source.Subject : "Re: " + source.Subject;
+            return new(settings.EmailAddress.Trim(), recipient.Address,
+                string.IsNullOrWhiteSpace(recipient.DisplayName) ? practice.Name : recipient.DisplayName,
+                source.Id, source.SourceMessageId.Trim().Trim('<', '>'), null,
+                [new(1, MimeUtils.GenerateMessageId(), subject, body, [])])
+            {
+                ReplyMailType = mailType,
+                FollowUpTasks = followUps
+            };
+        }
 
         internal static DocumentDispatchPlan PrepareReply(MailSettings settings, PracticeTask task, PracticeEntry practice,
             MailHistoryEntry? source, IReadOnlyList<DocumentFile> files)

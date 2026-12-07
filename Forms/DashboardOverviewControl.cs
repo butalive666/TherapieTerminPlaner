@@ -9,12 +9,10 @@ namespace TherapieTerminPlaner
         private const int NextTaskCardHeight = SummaryCardHeight * 2 + SummaryCardGap;
 
         private readonly PracticeTaskStore _taskStore = new();
+        private readonly AppSettingsStore _settings = new();
+        private readonly System.Windows.Forms.Timer _callbackTimer = new() { Interval = 60_000 };
+        private bool _taskWindowOpen;
         private Panel summaryPanel = null!;
-        private Label lblOpenTotal = null!;
-        private Label lblDueToday = null!;
-        private Label lblOverdue = null!;
-        private Label lblAutomated = null!;
-        private Label lblManual = null!;
 
         public event EventHandler? TaskWorkChanged;
 
@@ -24,37 +22,51 @@ namespace TherapieTerminPlaner
         {
             InitializeComponent();
             LoadData();
+            _callbackTimer.Tick += (_, _) =>
+            {
+                if (FindForm()?.Enabled == true)
+                {
+                    RefreshExpiredCallbacks();
+                }
+            };
+            _callbackTimer.Start();
+            Disposed += (_, _) => _callbackTimer.Dispose();
         }
 
         public void LoadData()
         {
-            List<PracticeTask> tasks = _taskStore.LoadOpenTasks();
-
-            lblOpenTotal.Text = tasks.Count.ToString();
-            lblDueToday.Text = tasks.Count(task => task.DueAt.HasValue && task.DueAt.Value.Date == DateTime.Today).ToString();
-            lblOverdue.Text = tasks.Count(task => task.DueAt.HasValue && task.DueAt.Value.Date < DateTime.Today).ToString();
-            lblAutomated.Text = tasks.Count(task => task.IsAutomated).ToString();
-            lblManual.Text = tasks.Count(task => !task.IsAutomated).ToString();
-
-            BuildSummary(tasks);
+            PromoteExpiredCallbacks();
+            RefreshSummary();
         }
+
+        internal void RefreshExpiredCallbacks()
+        {
+            if (!PromoteExpiredCallbacks()) return;
+            RefreshSummary();
+            TaskWorkChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private bool PromoteExpiredCallbacks()
+        {
+            if (_taskWindowOpen) return false;
+            try
+            {
+                return _taskStore.PromoteExpiredCallbackWaits(DateTime.Now, _settings.Load().Workflow.CallbackWaitDays) > 0;
+            }
+            catch (Exception error)
+            {
+                MailDiagnostics.Failure(MailDebugArea.Aufgaben, "Abgelaufene Rückrufbitten konnten nicht umgewandelt werden", error);
+                return false;
+            }
+        }
+
+        private void RefreshSummary() => BuildSummary(_taskStore.LoadOpenTasks());
 
         private void InitializeComponent()
         {
             Dock = DockStyle.Fill;
 
-            TableLayoutPanel root = new()
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 1,
-                RowCount = 2,
-                Padding = new Padding(12)
-            };
-
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            root.Controls.Add(BuildStatsPanel(), 0, 0);
+            Padding = new Padding(12);
 
             summaryPanel = new Panel
             {
@@ -64,73 +76,7 @@ namespace TherapieTerminPlaner
             };
             summaryPanel.Resize += (_, _) => LayoutSummaryCards();
 
-            GroupBox summaryGroup = new()
-            {
-                Text = "Aufgabenübersicht",
-                Dock = DockStyle.Fill,
-                Padding = new Padding(10)
-            };
-
-            summaryGroup.Controls.Add(summaryPanel);
-            root.Controls.Add(summaryGroup, 0, 1);
-            Controls.Add(root);
-        }
-
-        private Control BuildStatsPanel()
-        {
-            TableLayoutPanel stats = new()
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 5,
-                RowCount = 1
-            };
-
-            for (int i = 0; i < 5; i++)
-            {
-                stats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
-            }
-
-            lblOpenTotal = new Label();
-            lblDueToday = new Label();
-            lblOverdue = new Label();
-            lblAutomated = new Label();
-            lblManual = new Label();
-
-            stats.Controls.Add(CreateStatBlock("Offen", lblOpenTotal), 0, 0);
-            stats.Controls.Add(CreateStatBlock("Heute", lblDueToday), 1, 0);
-            stats.Controls.Add(CreateStatBlock("Überfällig", lblOverdue), 2, 0);
-            stats.Controls.Add(CreateStatBlock("Automatisierbar", lblAutomated), 3, 0);
-            stats.Controls.Add(CreateStatBlock("Manuell", lblManual), 4, 0);
-
-            return stats;
-        }
-
-        private static Control CreateStatBlock(string title, Label valueLabel)
-        {
-            Panel panel = new()
-            {
-                Dock = DockStyle.Fill,
-                Padding = new Padding(8),
-                BackColor = Color.White,
-                Margin = new Padding(0, 0, 8, 8)
-            };
-
-            Label titleLabel = new()
-            {
-                Text = title,
-                Dock = DockStyle.Top,
-                Height = 20,
-                ForeColor = SystemColors.GrayText,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-
-            valueLabel.Dock = DockStyle.Fill;
-            valueLabel.Font = new Font(valueLabel.Font.FontFamily, 18f, FontStyle.Bold);
-            valueLabel.TextAlign = ContentAlignment.MiddleLeft;
-
-            panel.Controls.Add(valueLabel);
-            panel.Controls.Add(titleLabel);
-            return panel;
+            Controls.Add(summaryPanel);
         }
 
         private void BuildSummary(List<PracticeTask> tasks)
@@ -140,6 +86,8 @@ namespace TherapieTerminPlaner
 
             summaryPanel.Controls.Add(CreateNextTaskCard(tasks));
 
+            DateTime today = DateTime.Today;
+            DateTime upcomingLimit = today.AddDays(7);
             foreach (TaskSummaryDefinition definition in GetSummaryDefinitions())
             {
                 List<PracticeTask> matchingTasks = tasks
@@ -164,7 +112,12 @@ namespace TherapieTerminPlaner
                     string.Equals(task.Status, PracticeTaskStatus.Waiting, StringComparison.OrdinalIgnoreCase) &&
                     !task.IsActionableOn(DateTime.Today));
 
-                summaryPanel.Controls.Add(CreateSummaryCard(definition, active, dueToday, overdue, planned, paused, waitingForPractice));
+                int? upcomingAppointments = definition.TaskTypes.Contains(PracticeTaskTypes.AttendAppointment)
+                    ? matchingTasks.Count(task => task.Status != PracticeTaskStatus.Waiting &&
+                        task.DueAt is { } due && due.Date > today && due.Date <= upcomingLimit)
+                    : null;
+                summaryPanel.Controls.Add(CreateSummaryCard(definition, active, dueToday, overdue, planned, paused,
+                    waitingForPractice, upcomingAppointments));
             }
 
             summaryPanel.ResumeLayout();
@@ -174,7 +127,7 @@ namespace TherapieTerminPlaner
         private static bool IsTaskActiveNow(PracticeTask task) => task.IsActionableOn(DateTime.Today);
 
         private Control CreateSummaryCard(TaskSummaryDefinition definition, int active, int dueToday, int overdue, int planned, int paused,
-            bool waitingForPractice)
+            bool waitingForPractice, int? upcomingAppointments)
         {
             Panel card = new()
             {
@@ -202,39 +155,34 @@ namespace TherapieTerminPlaner
                 AutoEllipsis = true
             };
 
-            Label count = new()
+            Control body;
+            if (upcomingAppointments is int upcoming)
             {
-                Text = active.ToString(),
-                Dock = DockStyle.Left,
-                Width = 70,
-                Padding = new Padding(10, 0, 0, 0),
-                Font = new Font(SystemFonts.DefaultFont.FontFamily, 22f, FontStyle.Bold),
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-
-            Label due = new()
+                body = BuildAppointmentCardBody(active, upcoming, dueToday, overdue, planned, paused);
+            }
+            else
             {
-                Text = waitingForPractice ? "wartend" : $"fällig: {dueToday}\r\nüberfällig: {overdue}\r\ngeplant: {planned}\r\npausiert: {paused}",
-                Dock = DockStyle.Fill,
-                Padding = new Padding(0, 4, 8, 0),
-                ForeColor = SystemColors.GrayText,
-                TextAlign = ContentAlignment.TopLeft,
-                Font = new Font(SystemFonts.DefaultFont.FontFamily, 8.5f)
-            };
+                body = new Panel { Dock = DockStyle.Fill };
+                body.Controls.Add(new Label
+                {
+                    Text = waitingForPractice ? "wartend" : $"fällig: {dueToday}\r\nüberfällig: {overdue}\r\ngeplant: {planned}\r\npausiert: {paused}",
+                    Dock = DockStyle.Fill,
+                    Padding = new Padding(0, 4, 8, 0),
+                    ForeColor = SystemColors.GrayText,
+                    TextAlign = ContentAlignment.TopLeft,
+                    Font = new Font(SystemFonts.DefaultFont.FontFamily, 8.5f)
+                });
+                body.Controls.Add(new Label
+                {
+                    Text = active.ToString(),
+                    Dock = DockStyle.Left,
+                    Width = 70,
+                    Padding = new Padding(10, 0, 0, 0),
+                    Font = new Font(SystemFonts.DefaultFont.FontFamily, 22f, FontStyle.Bold),
+                    TextAlign = ContentAlignment.MiddleLeft
+                });
+            }
 
-            Panel body = new()
-            {
-                Dock = DockStyle.Fill,
-                Cursor = Cursors.Hand
-            };
-
-            title.Cursor = Cursors.Hand;
-            count.Cursor = Cursors.Hand;
-            due.Cursor = Cursors.Hand;
-            colorBar.Cursor = Cursors.Hand;
-
-            body.Controls.Add(due);
-            body.Controls.Add(count);
             card.Controls.Add(body);
             card.Controls.Add(title);
             card.Controls.Add(colorBar);
@@ -249,6 +197,37 @@ namespace TherapieTerminPlaner
             };
 
             return card;
+        }
+
+        private static Control BuildAppointmentCardBody(int active, int upcoming, int dueToday, int overdue, int planned, int paused)
+        {
+            Panel body = new() { Dock = DockStyle.Fill, Padding = new Padding(9, 0, 4, 0) };
+            FlowLayoutPanel numbers = new() { Dock = DockStyle.Top, Height = 38, WrapContents = false };
+            numbers.Controls.Add(new Label
+            {
+                Text = active.ToString(), AutoSize = true, Margin = Padding.Empty,
+                Font = new Font(SystemFonts.DefaultFont.FontFamily, 21, FontStyle.Bold)
+            });
+            if (upcoming > 0)
+            {
+                numbers.Controls.Add(new Label
+                {
+                    Text = $"+{upcoming}", ForeColor = Color.Firebrick, AutoSize = true,
+                    Margin = new Padding(4, 0, 0, 0), Font = new Font(SystemFonts.DefaultFont.FontFamily, 21, FontStyle.Bold)
+                });
+            }
+            numbers.Controls.Add(new Label
+            {
+                Text = active == 1 && upcoming == 0 ? "Termin" : "Termine",
+                AutoSize = true, Margin = new Padding(4, 12, 0, 0)
+            });
+            body.Controls.Add(new Label
+            {
+                Dock = DockStyle.Fill, ForeColor = SystemColors.GrayText,
+                Text = $"fällig: {dueToday}   überfällig: {overdue}\r\ngeplant: {planned}   pausiert: {paused}"
+            });
+            body.Controls.Add(numbers);
+            return body;
         }
 
         private Control CreateNextTaskCard(List<PracticeTask> tasks)
@@ -425,33 +404,46 @@ namespace TherapieTerminPlaner
             }
         }
 
-        private void OpenTaskForm(TaskSummaryDefinition definition) => RunTaskWindows(CreateTaskForm(definition));
+        private void OpenTaskForm(TaskSummaryDefinition definition) => RunTaskWindows(() => CreateTaskForm(definition));
 
-        private void OpenTaskFormForTask(PracticeTask task) => RunTaskWindows(CreateTaskForm(task));
+        private void OpenTaskFormForTask(PracticeTask task) => RunTaskWindows(() =>
+            CreateTaskForm(task.Type == PracticeTaskTypes.AwaitPracticeCall
+                ? _taskStore.LoadOpenTasks().FirstOrDefault(candidate => candidate.Id == task.Id) ?? task
+                : task));
 
-        private void RunTaskWindows(TaskWorkFormBase form)
+        private void RunTaskWindows(Func<TaskWorkFormBase> createForm)
         {
+            PromoteExpiredCallbacks();
             Form? owner = FindForm();
-            while (true)
+            _taskWindowOpen = true;
+            try
             {
-                PracticeTask? requested;
-                using (form)
+                TaskWorkFormBase form = createForm();
+                while (true)
                 {
-                    form.StartPosition = FormStartPosition.CenterParent;
-                    requested = form.ShowDialog(owner) == DialogResult.Retry ? form.RequestedTask : null;
-                }
-                if (requested == null) break;
+                    PracticeTask? requested;
+                    using (form)
+                    {
+                        form.StartPosition = FormStartPosition.CenterParent;
+                        requested = form.ShowDialog(owner) == DialogResult.Retry ? form.RequestedTask : null;
+                    }
+                    if (requested == null) break;
 
-                PracticeTask? next = _taskStore.LoadOpenTasks().FirstOrDefault(task =>
-                    string.Equals(task.Id, requested.Id, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(task.PracticeId, requested.PracticeId, StringComparison.OrdinalIgnoreCase));
-                if (next == null)
-                {
-                    MessageBox.Show(owner, "Die ausgewählte Aufgabe ist nicht mehr offen.", "Aufgaben",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    break;
+                    PracticeTask? next = _taskStore.LoadOpenTasks().FirstOrDefault(task =>
+                        string.Equals(task.Id, requested.Id, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(task.PracticeId, requested.PracticeId, StringComparison.OrdinalIgnoreCase));
+                    if (next == null)
+                    {
+                        MessageBox.Show(owner, "Die ausgewählte Aufgabe ist nicht mehr offen.", "Aufgaben",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        break;
+                    }
+                    form = CreateTaskForm(next);
                 }
-                form = CreateTaskForm(next);
+            }
+            finally
+            {
+                _taskWindowOpen = false;
             }
             LoadData();
             TaskWorkChanged?.Invoke(this, EventArgs.Empty);
@@ -459,6 +451,10 @@ namespace TherapieTerminPlaner
 
         private static TaskWorkFormBase CreateTaskForm(TaskSummaryDefinition definition, string? taskId = null)
         {
+            if (definition.TaskTypes.Contains(PracticeTaskTypes.AwaitPracticeCall, StringComparer.OrdinalIgnoreCase))
+            {
+                return new CallbackWaitingTaskForm(definition.Title, definition.Color, taskId);
+            }
             string? waitingType = definition.TaskTypes.FirstOrDefault(PracticeTaskTypes.IsWaitingForPractice);
             if (waitingType != null)
             {

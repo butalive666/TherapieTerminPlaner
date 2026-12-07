@@ -80,6 +80,24 @@ namespace TherapieTerminPlaner
                         ? entry.From : entry.To, address, StringComparison.OrdinalIgnoreCase));
         }
 
+        internal MailHistoryEntry? FindIncomingForTask(PracticeTask task, PracticeEntry practice)
+        {
+            IEnumerable<MailHistoryEntry> incoming = LoadForPractice(practice, includeLegacy: true)
+                .Where(entry => entry.Direction.Equals("Eingehend", StringComparison.OrdinalIgnoreCase));
+            string suffix = "-" + task.Type;
+            if (task.Id.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                string id = task.Id[..^suffix.Length];
+                return incoming.FirstOrDefault(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase));
+            }
+
+            const string subjectPrefix = "Mail: ";
+            return task.Notes.StartsWith(subjectPrefix, StringComparison.Ordinal)
+                ? incoming.FirstOrDefault(entry => string.Equals(
+                    entry.Subject, task.Notes[subjectPrefix.Length..], StringComparison.OrdinalIgnoreCase))
+                : null;
+        }
+
         public void SaveForPractice(PracticeEntry practice, IEnumerable<MailHistoryEntry> entries)
         {
             EnsurePracticeId(practice);
