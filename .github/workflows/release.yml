@@ -1,0 +1,117 @@
+# Baut nach jedem Push auf den Branch 2.0-crossplatform die Pakete für Windows, macOS und Linux
+# und veröffentlicht sie als GitHub-Release. Weitere Branches können unter "branches" ergänzt werden.
+name: Build und Release
+
+on:
+  push:
+    branches:
+      - "2.0-crossplatform"
+      - "2.0.0"
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Versionsnummer bestimmen (Major.Minor aus .csproj + laufende Nummer)
+        run: |
+          base=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\)\..*</Version>.*:\1:p' src/TherapieTerminPlaner.Desktop/TherapieTerminPlaner.Desktop.csproj | head -1)
+          echo "version=${base:-2.0}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Inno Setup sicherstellen
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Pakete bauen (Setup .exe und portable .zip)
+        shell: pwsh
+        run: ./packaging/windows/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Pakete bauen (.app und .dmg für Apple Silicon und Intel)
+        run: bash ./packaging/macos/build-macos.sh osx-arm64 osx-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Werkzeuge für AppImage
+        run: sudo apt-get update && sudo apt-get install -y libfuse2 file
+      - name: Pakete bauen (.deb, .AppImage, .tar.gz)
+        run: bash ./packaging/linux/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  release:
+    needs: [version, windows, macos, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls -la dist
+          cat > notes.md <<NOTES
+          Automatisch erstellt aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}).
+
+          - **Windows:** \`*-Setup.exe\` installieren oder die portable \`.zip\` entpacken.
+          - **macOS:** \`.dmg\` öffnen (Apple Silicon oder Intel) und die App in den Programme-Ordner ziehen. Beim ersten Start Rechtsklick → Öffnen, weil die App nicht von Apple notarisiert ist.
+          - **Linux:** \`.deb\` installieren (Debian, Ubuntu, Mint), die \`.AppImage\` ausführbar machen und starten oder die \`.tar.gz\` entpacken.
+          NOTES
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "TherapieTerminPlaner $VERSION" \
+            --notes-file notes.md
