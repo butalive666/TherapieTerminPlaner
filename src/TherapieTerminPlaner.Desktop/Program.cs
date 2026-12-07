@@ -1,0 +1,48 @@
+using Avalonia;
+
+namespace TherapieTerminPlaner
+{
+    internal static class Program
+    {
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            try
+            {
+                LocalDataReset.OpenSession();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                Console.Error.WriteLine("TherapieTerminPlaner: " + error.Message);
+                App.StartupError = error.Message;
+            }
+
+            int exitCode;
+            try
+            {
+                if (App.StartupError == null)
+                {
+                    AppDataInitializer.EnsureInitialized();
+                }
+
+                exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            }
+            finally
+            {
+                if (App.StartupError == null)
+                {
+                    try { LocalDataReset.CloseSession(); } catch { }
+                }
+            }
+
+            // Hintergrund-Threads (Mailabruf, Browser-Automatisierung) dürfen den Prozess nicht offen halten.
+            Environment.Exit(exitCode);
+            return exitCode;
+        }
+
+        public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
+    }
+}

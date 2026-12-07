@@ -1,5 +1,16 @@
 # Versionshistorie
 
+## 2.0.0 (in Arbeit)
+
+- **Plattformunabhängig:** Neu aufgebaut mit Avalonia UI und .NET 8. Läuft unter Windows, macOS (Intel und Apple Silicon) und Linux.
+- **Installationspakete:** Windows-Setup (Inno Setup), .dmg für macOS, .deb, AppImage und .tar.gz für Linux. Eine GitHub Action baut alle Pakete und erstellt das Release.
+- **Neues Design:** eigene Kopfleiste statt Windows-Titelleiste, heller und dunkler Modus, Logo, App-Icon und Ladebildschirm.
+- **Versand über das lokale Mailprogramm** mit Bestätigung vor jeder Mail, als Alternative zu IMAP/SMTP.
+- **Online-Suche:** OpenStreetMap/Overpass mit Ausweichservern und der neue KV-Register-Assistent für alle Bundesländer, mit Ausweichseiten. Die Dublettenprüfung ist schneller.
+- **Suchquellen-Test** unter Einstellungen → Debug.
+- **Pflichtfelder** sind rot markiert. Im Kalender lassen sich Tage anklicken.
+- **Schließen:** Abfrage, ob das Programm im Hintergrund weiterläuft (Symbol im Infobereich) oder beendet wird.
+
 ## 1.0.2 (7. Dezember 2026)
 
 - **Version & Historie** zeigt die installierte Version und die Versionshinweise des gewählten GitHub-Kanals. Die Update-Suche ist über die Hauptleiste und die Einstellungen erreichbar.
