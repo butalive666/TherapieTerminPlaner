@@ -64,48 +64,89 @@ namespace TherapieTerminPlaner
 
         internal const string ExtractScript = """
             () => {
+              const plzTest = /\b\d{5}\s+[A-ZÄÖÜ]/;
               const plzRe = /\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]/g;
               const countPlz = t => ((t || '').match(plzRe) || []).length;
               const visible = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
                 return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden'; };
               const excluded = el => !!el.closest('header, footer, nav, aside, [role=banner], [role=contentinfo], [role=navigation], [role=search], [role=listbox], [role=option], form, select, option, label, button, input, textarea, [class*=suggest i], [class*=formfield i], [class*=autocomplete i], [class*=cookie i]');
-              // Kleinste sichtbare Elemente, deren eigener Text eine PLZ enthält.
-              const hits = [];
-              const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-              let node;
-              while ((node = walker.nextNode())) {
-                if (!/\b\d{5}\s+[A-ZÄÖÜ]/.test(node.textContent || '')) continue;
-                const el = node.parentElement;
-                // Sichtbarkeit wird erst für die ganze Karte geprüft: Adressen stehen oft in Elementen mit
-                // display:contents oder in eingeklappten Bereichen, die selbst keine Fläche haben.
-                if (!el || excluded(el)) continue;
-                hits.push(el);
+              // Text einer Karte zeilenweise. innerText liefert bei ausgeblendeten Listen (z. B. Kartenansicht
+              // im schmalen Fenster) keine Zeilenumbrüche, deshalb wird dann jeder Textknoten eine eigene Zeile.
+              const rawText = el => { const parts = []; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                let n; while ((n = w.nextNode())) { const p = n.parentElement; if (p && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+                  const t = (n.textContent || '').replace(/\s+/g, ' ').trim(); if (t) parts.push(t); }
+                return parts.join('\n'); };
+              const textOf = el => { if (el.getClientRects().length === 0) return rawText(el); const t = el.innerText || ''; return t.trim() ? t : rawText(el); };
+              // Alle Wurzeln einschließlich offener Shadow-DOM-Bereiche, die manche Suchseiten verwenden.
+              const roots = [document.body];
+              for (let i = 0; i < roots.length && roots.length < 500; i++) {
+                roots[i].querySelectorAll('*').forEach(e => { if (e.shadowRoot) roots.push(e.shadowRoot); });
               }
-              // Von jedem Treffer aus nach oben bis zum größten Element mit genau einer PLZ = Trefferkarte.
-              const cards = [];
-              for (const hit of hits) {
+              const hits = [];
+              let plzNodes = 0;
+              for (const root of roots) {
+                if (!root) continue;
+                const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walker.nextNode())) {
+                  if (!plzTest.test(node.textContent || '')) continue;
+                  plzNodes++;
+                  const el = node.parentElement;
+                  if (!el || excluded(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName)) continue;
+                  hits.push(el);
+                }
+              }
+              // Von jedem Treffer nach oben bis zum größten Element mit genau einer PLZ = Trefferkarte.
+              const climb = (hit, text) => {
                 let card = hit;
                 while (card.parentElement && card.parentElement !== document.body &&
-                       countPlz(card.parentElement.innerText) === 1 && (card.parentElement.innerText || '').length < 2500) {
+                       countPlz(text(card.parentElement)) === 1 && text(card.parentElement).length < 2500) {
                   card = card.parentElement;
                 }
+                return card;
+              };
+              let mode = 'sichtbar';
+              let cards = [];
+              for (const hit of hits) {
+                const card = climb(hit, el => el.innerText || '');
                 if (!cards.includes(card) && visible(card)) cards.push(card);
               }
-              return cards.slice(0, 300).map(card => {
+              if (cards.length === 0 && hits.length > 0) {
+                // Rückfall 1: Listeneinträge und Karten anhand typischer Elemente, ohne Sichtbarkeitsprüfung.
+                mode = 'listeneinträge';
+                const sel = 'li, article, [class*=item i], [class*=result i], [class*=treffer i], [class*=doctor i], [class*=arzt i], [class*=card i], tr';
+                for (const hit of hits) {
+                  let card = null;
+                  for (let el = hit; el && el !== document.body; el = el.parentElement) {
+                    if (el.matches && el.matches(sel) && countPlz(rawText(el)) === 1) card = el;
+                  }
+                  if (card && !cards.includes(card)) cards.push(card);
+                }
+              }
+              if (cards.length === 0 && hits.length > 0) {
+                // Rückfall 2: wie oben, aber anhand des reinen Textinhalts.
+                mode = 'textinhalt';
+                for (const hit of hits) {
+                  const card = climb(hit, rawText);
+                  if (!cards.includes(card)) cards.push(card);
+                }
+              }
+              const blocks = cards.slice(0, 300).map(card => {
                 const links = Array.from(card.querySelectorAll('a[href]')).map(a => a.href);
-                const pick = sel => Array.from(card.querySelectorAll(sel)).map(h => (h.innerText || '').trim()).filter(t => t.length > 2 && t.length < 160);
+                const pick = sel => Array.from(card.querySelectorAll(sel)).map(h => (textOf(h)).trim()).filter(t => t.length > 2 && t.length < 160);
                 const titles = pick('h1,h2,h3,h4,h5,h6,[class*=headline i],[class*=name i]');
                 const headings = titles.concat(pick('strong,b,[class*=title i],[class*=titel i]'));
                 const titleEl = card.querySelector('h1,h2,h3,h4,h5,h6,[class*=headline i]');
-                const subtitle = titleEl && titleEl.nextElementSibling ? (titleEl.nextElementSibling.innerText || '').trim() : '';
+                const subtitle = titleEl && titleEl.nextElementSibling ? textOf(titleEl.nextElementSibling).trim() : '';
                 return {
-                  text: card.innerText || '',
+                  text: textOf(card),
                   headings: headings,
                   subtitle: subtitle.length < 160 ? subtitle : '',
                   mail: (links.find(h => h.startsWith('mailto:')) || '').replace('mailto:', '').split('?')[0],
                   web: links.find(h => /^https?:/.test(h) && !h.includes(location.hostname)) || ''
                 };
               });
+              return { blocks: blocks, plzNodes: plzNodes, hits: hits.length, cards: cards.length, mode: mode, url: location.href };
             }
             """;
 
@@ -264,6 +305,7 @@ namespace TherapieTerminPlaner
             // Deshalb werden alle offenen Tabs und Rahmen geprüft und der mit den meisten Treffern genommen.
             JsonElement blocks = default;
             int best = -1;
+            var diagnostics = new List<string>();
             foreach (IPage page in _page.Context.Pages.Where(p => !p.IsClosed))
             {
                 foreach (IFrame frame in page.Frames)
@@ -271,10 +313,13 @@ namespace TherapieTerminPlaner
                     try
                     {
                         JsonElement found = await frame.EvaluateAsync<JsonElement>(ExtractScript);
-                        if (found.ValueKind == JsonValueKind.Array && found.GetArrayLength() > best)
+                        if (found.ValueKind != JsonValueKind.Object || !found.TryGetProperty("blocks", out JsonElement list)) continue;
+                        diagnostics.Add($"{found.GetProperty("url").GetString()}: PLZ-Texte {found.GetProperty("plzNodes").GetInt32()}, " +
+                                        $"Fundstellen {found.GetProperty("hits").GetInt32()}, Karten {found.GetProperty("cards").GetInt32()} ({found.GetProperty("mode").GetString()})");
+                        if (list.GetArrayLength() > best)
                         {
-                            best = found.GetArrayLength();
-                            blocks = found;
+                            best = list.GetArrayLength();
+                            blocks = list;
                         }
                     }
                     catch (PlaywrightException)
@@ -283,8 +328,13 @@ namespace TherapieTerminPlaner
                     }
                 }
             }
-            if (best < 0) return;
-            int added = 0;
+            WriteDiagnostics(diagnostics);
+            if (best < 0)
+            {
+                _status.Text = "Die Seite konnte nicht gelesen werden. Details stehen im Protokollordner (kv-lesen.log).";
+                return;
+            }
+            int added = 0, parsed = 0;
             foreach (JsonElement block in blocks.EnumerateArray())
             {
                 SearchResultCandidate? candidate = ParseBlock(
@@ -294,6 +344,7 @@ namespace TherapieTerminPlaner
                     block.GetProperty("mail").GetString() ?? "",
                     block.GetProperty("web").GetString() ?? "");
                 if (candidate == null) continue;
+                parsed++;
                 if (_candidates.Any(c => string.Equals(c.Name, candidate.Name, StringComparison.OrdinalIgnoreCase) &&
                                          string.Equals(c.PLZ, candidate.PLZ, StringComparison.Ordinal))) continue;
                 _candidates.Add(candidate);
@@ -301,8 +352,25 @@ namespace TherapieTerminPlaner
             }
             _take.IsEnabled = _candidates.Count > 0;
             _status.Text = added == 0
-                ? "Auf dieser Seite wurden keine Treffer erkannt. Ist die Trefferliste sichtbar?"
+                ? (parsed > 0
+                    ? "Alle Treffer dieser Seite sind schon in der Liste."
+                    : "Auf dieser Seite wurden keine Treffer erkannt. Bitte „Seite speichern“ und die Datei aus dem Protokollordner schicken.")
                 : $"{added} neue Treffer gelesen, insgesamt {_candidates.Count}.";
+        }
+
+        private static void WriteDiagnostics(IReadOnlyList<string> lines)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppPaths.LogsFolderPath);
+                File.AppendAllText(Path.Combine(AppPaths.LogsFolderPath, "kv-lesen.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}]{Environment.NewLine}" +
+                    string.Join(Environment.NewLine, lines.Select(l => "  " + l)) + Environment.NewLine);
+            }
+            catch (IOException)
+            {
+                // Das Protokoll ist nur eine Hilfe zur Fehlersuche.
+            }
         }
 
         private static readonly Regex PlzRegex = new(@"\b(\d{5})\s+([A-ZÄÖÜ][\wäöüß\-\.]*(?:[ \-][A-ZÄÖÜ(][\wäöüß\-\.)]*)*)", RegexOptions.Compiled);
