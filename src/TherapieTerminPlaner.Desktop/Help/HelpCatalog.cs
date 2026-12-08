@@ -69,14 +69,19 @@ namespace TherapieTerminPlaner
             new(HelpTopic.QuickStart, "Erste Schritte", FirstStart),
             new(HelpTopic.Design, "Bedienung und Darstellung",
             [
+                new("Menüs",
+                    "Unter der Kopfleiste liegen drei Menüs. Therapie Planung enthält Online-Suche, Rohdaten, Posteingang und Postausgang. " +
+                    "Einstellungen enthält die Einstellungen, Nach Updates suchen und Version & Historie. Hilfe enthält die Hilfe zum aktuellen Bereich (F1), Feedback & Kontakt, den Disclaimer und Über. " +
+                    "Über zeigt Logo, Programmname, Version und den Link zum Open-Source-Projekt."),
+                new("Die Menüs", "", "menue.png"),
                 new("Kopfleiste",
-                    "In der Hauptleiste findest du Online-Suche, Einstellungen, Posteingang, Postausgang, Rohdaten, Hilfe, Feedback & Kontakt, Nach Updates suchen, Version & Historie und Disclaimer. " +
+                    "Die Kopfleiste zeigt Logo und Programmnamen. " +
                     "Du kannst das Fenster an der Kopfleiste verschieben. Ein Doppelklick maximiert es oder stellt es wieder her. " +
                     "Unter Windows liegen rechts die Knöpfe zum Minimieren, Maximieren und Schließen. Unter macOS bleiben die gewohnten Fensterknöpfe links."),
                 new("Disclaimer",
-                    "Am Ende der Hauptleiste findest du den Hinweis zur Therapiesuche, Informationen zum Datenschutz und den Dank an Mitwirkende."),
+                    "Im Menü Hilfe findest du den Hinweis zur Therapiesuche, Informationen zum Datenschutz und den Dank an Mitwirkende."),
                 new("Programmupdates",
-                    "Öffne Nach Updates suchen in der Hauptleiste. Wenn eine neuere Version für deine Installation verfügbar ist, siehst du die Versionshinweise und das passende Paket. " +
+                    "Öffne Einstellungen → Nach Updates suchen. Wenn eine neuere Version für deine Installation verfügbar ist, siehst du die Versionshinweise und das passende Paket. " +
                     "Wähle Update installieren, um das Paket zu laden und die Installation vorzubereiten."),
                 new("Heller und dunkler Modus",
                     "Das Symbol ganz rechts in der Kopfleiste wechselt sofort zwischen hell und dunkel und merkt sich die Wahl. " +
@@ -102,9 +107,11 @@ namespace TherapieTerminPlaner
                     "Mails mit Anhang und Antworten mit Nachrichtenbezug als Entwurf (.eml). Falls dein Mailprogramm den Entwurf nur anzeigt, wähle dort Als neu bearbeiten. " +
                     "In diesem Modus sendet die App nie automatisch. Antworten ruft sie nur ab, wenn du IMAP ausfüllst."),
                 new("Postfach und beide Server",
-                    "Öffne Einstellungen → Mail. Wähle einen Anbieter oder Benutzerdefiniert. Trage Anzeigename, Absenderadresse, Benutzername und Passwort ein. " +
+                    "Öffne Einstellungen → Mail. Wähle einen Anbieter (GMX, WEB.DE, T-Online, Gmail, Posteo oder Strato) oder Benutzerdefiniert. Bei einem Anbieter trägt die App die Serverdaten selbst ein. Trage Anzeigename, Absenderadresse, Benutzername und Passwort ein. " +
                     "Der Benutzername entspricht häufig der E-Mail-Adresse. Übernimm IMAP- und SMTP-Server, Port und Verschlüsselung aus der Anleitung deines Anbieters. " +
-                    "Falls der Anbieter ein App-Passwort vorsieht, verwende es für die Anmeldung."),
+                    "Falls der Anbieter ein App-Passwort vorsieht, verwende es für die Anmeldung (bei Gmail Pflicht). " +
+                    "Das Passwort wird verschlüsselt gespeichert: unter Windows mit dem Windows-Datenschutz (DPAPI) für dein Benutzerkonto, unter macOS und Linux mit AES-256, " +
+                    "dessen Schlüssel im Schlüsselbund des Systems liegt. Verbindungen ohne SSL/TLS lässt die App nur zu einem Server auf diesem Rechner zu."),
                 new("Kalenderempfänger und Nachrichtengröße",
                     "Gib unter Kalenderexport an deine Zieladresse für .ics-Dateien und Kalender-Checklisten ein. Du kannst die Adresse deines Handys oder deines Hauptpostfachs nutzen. " +
                     "Als reine Empfängeradresse kommt auch Gmail oder iCloud Mail infrage. " +
@@ -134,7 +141,9 @@ namespace TherapieTerminPlaner
                 new("116117-Suche",
                     "Die App öffnet die Arztsuche von 116117 unsichtbar in Microsoft Edge oder Google Chrome und liest die Treffer aus. " +
                     "Ist keiner der beiden installiert, lädt sie beim ersten Mal einmalig Chromium herunter. Klappt die Suche nicht, erscheint eine Meldung. " +
-                    "Details stehen dann im Ordner Logs (siehe Daten und Debug) in der Datei 116117-<Datum>.log."),
+                    "Details stehen dann im Ordner Logs (siehe Daten und Debug) in der Datei 116117-<Datum>.log." +
+                    " Ein Fortschrittsbalken zeigt, welche Ergebnisseite gerade gelesen wird. Die App liest die sichtbaren Trefferkarten und blättert selbst weiter, " +
+                    "bis keine neuen Treffer mehr kommen. Im Debugmodus speichert „Seite zur Analyse speichern“ die aktuelle Seite im Ordner Logs."),
                 new("OpenStreetMap / Overpass",
                     "Diese Quelle sucht frei verfügbare Kartendaten nach Praxen, Psychotherapeuten und Kliniken im gewählten Radius. " +
                     "Die Einträge sind oft knapper als bei 116117, enthalten aber manchmal Website oder E-Mail-Adresse."),
@@ -394,8 +403,9 @@ namespace TherapieTerminPlaner
             new(HelpTopic.Versions, "Version & Historie",
             [
                 new("Installierten Stand ablesen", "Der Dialog zeigt oben die Version des gestarteten Programms. Wähle links eine Version, um die mitgelieferten Änderungen rechts zu lesen."),
-                new("Neuere Version suchen", "Öffne Nach Updates suchen in der Hauptleiste, um die Versionshinweise eines verfügbaren GitHub-Updates und das passende Paket zu sehen."),
-                new("Installierte Version und Versionshinweise", "", "versionshistorie.png")
+                new("Neuere Version suchen", "Öffne Einstellungen → Nach Updates suchen, um die Versionshinweise eines verfügbaren GitHub-Updates und das passende Paket zu sehen."),
+                new("Installierte Version und Versionshinweise", "", "versionshistorie.png"),
+                new("Über Therapie Planner", "Hilfe → Über zeigt Version und Projektlink.", "ueber.png")
             ]),
             new(HelpTopic.Updates, "Nach Updates suchen",
             [

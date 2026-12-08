@@ -1,5 +1,35 @@
 # Versionshistorie
 
+## 2.0.3 (8. Dezember 2026)
+
+**Neuer Name und Bedienung**
+- Das Programm heißt jetzt **Therapie Planner**: Fenstertitel, Ladebildschirm, Infobereich, Installer, macOS-App und Linux-Starter. Datenordner und Paketnamen bleiben gleich, damit Einstellungen, Daten und Updates erhalten bleiben.
+- Die Menüleiste ist in drei Menüs gegliedert: **Therapie Planung** (Online-Suche, Rohdaten, Posteingang, Postausgang), **Einstellungen** (Einstellungen, Nach Updates suchen, Version & Historie) und **Hilfe** (Hilfe, Feedback & Kontakt, Disclaimer, Über).
+- Neues Fenster **Hilfe → Über** mit Logo, Name, Version und Projektlink.
+- Weitere Mailanbieter mit fertigen Serverdaten: **WEB.DE, T-Online, Gmail, Posteo und Strato** (zusätzlich zu GMX).
+- Beim Mailpasswort steht jetzt, dass es verschlüsselt gespeichert wird.
+
+**Online-Suche**
+- **116117:** Die sichtbaren Treffer werden jetzt immer ausgewertet, auch wenn die Seite keine Datenantworten liefert (vorher: 50 Treffer angezeigt, 0 übernommen). Die App blättert selbst weiter und hört auf, sobald keine neuen Treffer mehr kommen.
+- **116117:** Name, Straße und Ort werden über die Zeilenstruktur der Trefferkarte getrennt. Entfernungen in Metern („686 m entfernt“) landen nicht mehr im Namen, Straßenteile wie „Vilbeler“ oder „Mainzer“ nicht mehr im Namen.
+- **116117:** Fortschrittsbalken im Suchfenster und Statuszeile in der Suchübersicht, dazu „Seite zur Analyse speichern“ im Debugmodus.
+- **KV-Register:** Das Auslesen prüft alle offenen Tabs und eingebetteten Rahmen und erkennt Adressen auch in Elementen ohne eigene Fläche. Getestet mit der Hessen-Seite (10 Treffer).
+
+**Leistung**
+- Ein gemeinsamer HttpClient für Nominatim und Overpass statt einer neuen Verbindung je Suche. Die Nominatim-Wartezeit von einer Sekunde gilt jetzt für alle Suchfenster gemeinsam.
+- Das 116117-Protokollfenster aktualisiert gebündelt statt zeilenweise und begrenzt seine Länge. Lange Suchen bremsen das Fenster nicht mehr aus.
+- Größerer Regex-Cache für die Trefferauswertung.
+
+**Sicherheit**
+- Mailverbindungen ohne SSL/TLS sind gesperrt (Ausnahme: Server auf dem eigenen Rechner), entsprechend BSI TR-02102-2.
+- Der Schlüsseldatei-Schutz unter macOS und Linux wird direkt beim Anlegen gesetzt (Rechte 600). Unter macOS wird der Schlüssel nicht mehr über die Kommandozeile an den Schlüsselbund übergeben.
+- Der Datenordner ist unter macOS und Linux nur noch für den eigenen Benutzer lesbar (700).
+- Mailentwürfe (.eml) im Temp-Ordner werden nach zwei Tagen gelöscht.
+- SQLite (GHSA-2m69-gcr7-jv3q) und System.Security.Cryptography.Pkcs (GHSA-846f-f764-76mx) auf Versionen mit Sicherheitskorrekturen angehoben. Dependabot meldet künftige Paketupdates.
+
+**Hilfe**
+- Alle Screenshots im neuen Layout mit Beispieldaten neu erstellt, neue Abbildungen für Menüs und Über-Fenster.
+
 ## 2.0.2
 
 - **Programmupdates:** Die App bietet das passende Paket für die aktuelle Installation an und startet den Download erst nach Bestätigung.
@@ -8,7 +38,7 @@
 - **Terminbestätigung und Kalender:** Ein gemeinsamer Editor für Antwort und zitierte Originalnachricht, rote Anzeige für Termine der nächsten sieben Tage und bündige Kalenderbedienelemente.
 - **Hilfe und Disclaimer:** Ausführliche Anleitungen zu Aufgaben und Menüpunkten, zusätzliche Beispiel-Screenshots und Hinweise zur Therapiesuche und zum Datenschutz.
 
-## 2.0.0 (in Arbeit)
+## 2.0.0 (7. Dezember 2026)
 
 - **Plattformunabhängig:** Neu aufgebaut mit Avalonia UI und .NET 8. Läuft unter Windows, macOS (Intel und Apple Silicon) und Linux.
 - **Installationspakete:** Windows-Setup (Inno Setup), .dmg für macOS, .deb, AppImage und .tar.gz für Linux. Eine GitHub Action baut alle Pakete und erstellt das Release.

@@ -1,4 +1,4 @@
-# TherapieTerminPlaner – plattformunabhängige Version
+# Therapie Planner (ehemals TherapieTerminPlaner) – plattformunabhängige Version
 
 Dies ist eine Neuumsetzung des Windows-Programms **TherapieTerminPlaner** (WinForms) mit
 **Avalonia UI** auf **.NET 8**. Sie läuft unter **Windows, macOS (Intel und Apple Silicon) und Linux**.

@@ -1,10 +1,11 @@
-# Baut nach jedem Push auf den Branch 2.0.2 die Pakete für Windows, macOS und Linux
+# Baut nach jedem Push auf die Branches 2.0.3 und 2.0.2 die Pakete für Windows, macOS und Linux
 # und veröffentlicht sie als GitHub-Release. Weitere Branches können unter "branches" ergänzt werden.
 name: Build und Release
 
 on:
   push:
     branches:
+      - "2.0.3"
       - "2.0.2"
       - "2.0.0"
     paths-ignore:
