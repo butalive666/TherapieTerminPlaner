@@ -36,6 +36,7 @@ namespace TherapieTerminPlaner
 
         internal IReadOnlyList<DocumentFile> Files => _selection;
         internal int Days => (int)(_days.Value ?? 0);
+        internal bool ExportCalendar { get; private set; }
 
         private Control FileCard { get; }
 
@@ -130,15 +131,15 @@ namespace TherapieTerminPlaner
         }
 
         /// <summary>Per Post senden: Empfängeradresse und Vorlauf.</summary>
-        internal static DocumentSelectionWindow ForPostal(Color accent, IEnumerable<DocumentFile> files, string address, int days)
+        internal static DocumentSelectionWindow ForPostal(Color accent, IEnumerable<DocumentFile> files, string address, int days, bool exportCalendar)
         {
             DocumentSelectionWindow window = new("Per Post senden", accent, files);
             window._days.Value = days;
-            Grid layout = Ui.Grid("*,251");
+            Grid layout = Ui.Grid("*,287");
             window.FileCard.Margin = new Thickness(0, 0, 0, TaskSectionGap);
             layout.Add(window.FileCard);
 
-            Grid reminder = Ui.Grid("*,34,28,47");
+            Grid reminder = Ui.Grid("*,34,28,36,47");
             TextBox addressBox = Ui.MultiLineBox(readOnly: true);
             addressBox.Text = address;
             reminder.Add(addressBox);
@@ -150,14 +151,20 @@ namespace TherapieTerminPlaner
             window._days.ValueChanged += (_, _) => ShowDate();
             ShowDate();
             reminder.Add(date, 2);
+            CheckBox calendar = new() { Content = "Kalendereintrag und Checkliste per Mail senden", IsChecked = exportCalendar };
+            reminder.Add(calendar, 3);
             Button prepare = new()
             {
-                Content = "Kalendereintrag mit Checkliste vormerken",
+                Content = "Postversand bestätigen",
                 HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
                 Margin = new Thickness(0, 6, 0, 0)
             };
-            prepare.Click += (_, _) => window.Close(DialogResult.Ok);
-            reminder.Add(prepare, 3);
+            prepare.Click += (_, _) =>
+            {
+                window.ExportCalendar = calendar.IsChecked == true;
+                window.Close(DialogResult.Ok);
+            };
+            reminder.Add(prepare, 4);
             layout.Add(CreateTaskCard("Empfängeradresse und Erinnerung", accent, reminder), 1);
             window.ContentPanel.Children.Add(layout);
             window.CloseButton.IsCancel = true;

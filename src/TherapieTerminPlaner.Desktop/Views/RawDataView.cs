@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 
 namespace TherapieTerminPlaner
 {
@@ -19,6 +21,7 @@ namespace TherapieTerminPlaner
         private bool _rebuilding;
 
         public event EventHandler? DataChanged;
+        internal event Action? MailQueued;
 
         public RawDataView()
         {
@@ -62,7 +65,17 @@ namespace TherapieTerminPlaner
             dgvPractices.Columns.Add(Ui.Column("Status", nameof(PracticeEntry.Status), 100));
             dgvPractices.Columns.Add(Ui.Column("Qualität", nameof(PracticeEntry.QualityScore), 70));
             dgvPractices.Columns.Add(Ui.Column("Notizen", nameof(PracticeEntry.Notizen), 260));
-            dgvPractices.DoubleTapped += async (_, _) => await EditSelectedPracticeAsync();
+            dgvPractices.DoubleTapped += async (_, args) =>
+            {
+                if (args.Source is Visual visual && visual.FindAncestorOfType<DataGridRow>(includeSelf: true) != null)
+                    await EditSelectedPracticeAsync();
+            };
+            dgvPractices.KeyDown += async (_, args) =>
+            {
+                if (args.Key != Key.Enter) return;
+                args.Handled = true;
+                await EditSelectedPracticeAsync();
+            };
             root.Add(dgvPractices, 1);
             root.Add(lblStatus, 2);
             Content = root;
@@ -142,9 +155,23 @@ namespace TherapieTerminPlaner
 
         private async Task EditSelectedPracticeAsync()
         {
-            if (dgvPractices.SelectedItem is not PracticeEntry practice) return;
-            if (await new PracticeEditWindow(practice).ShowDialog<bool>(Dialogs.OwnerOf(this)!) != true) return;
-            _store.SavePractices(new[] { practice });
+            if (dgvPractices.SelectedItem is not PracticeEntry selected || Dialogs.OwnerOf(this) is not { } owner) return;
+            PracticeEntry? practice = _store.LoadPractices().FirstOrDefault(entry => entry.Id == selected.Id);
+            if (practice == null)
+            {
+                LoadData();
+                return;
+            }
+
+            var details = new PracticeEditWindow(practice, window =>
+            {
+                PracticeEntry latest = _store.LoadPractices().FirstOrDefault(entry => entry.Id == practice.Id)
+                    ?? throw new InvalidOperationException("Die Praxis wurde inzwischen gelöscht.");
+                window.ApplyChangesTo(latest);
+                _store.SavePractices([latest]);
+            });
+            details.MailQueued += () => MailQueued?.Invoke();
+            if (!await details.ShowDialog<bool>(owner)) return;
             LoadData();
             DataChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -219,94 +246,6 @@ namespace TherapieTerminPlaner
             {
                 await Dialogs.ShowAsync(this, "Die CSV-Datei konnte nicht exportiert werden.\n\n" + ex.Message, "CSV-Export", DialogIcon.Error);
             }
-        }
-    }
-
-    /// <summary>Praxis bearbeiten (PracticeEditForm). Die Designer-Datei fehlte im Original, Felder nach dem Code nachgebaut.</summary>
-    internal sealed class PracticeEditWindow : Window
-    {
-        public PracticeEditWindow(PracticeEntry practice)
-        {
-            Title = "Praxis bearbeiten";
-            Width = 620;
-            SizeToContent = SizeToContent.Height;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
-
-            TextBox name = new() { Text = practice.Name };
-            TextBox typ = new() { Text = practice.Typ };
-            TextBox email = new() { Text = practice.Email };
-            TextBox telefon = new() { Text = practice.Telefon };
-            TextBox website = new() { Text = practice.Website };
-            TextBox openingHours = new() { Text = practice.OpeningHours };
-            TextBox strasse = new() { Text = practice.Strasse };
-            TextBox plz = new() { Text = practice.PLZ };
-            TextBox ort = new() { Text = practice.Ort };
-            TextBox quelle = new() { Text = practice.Quelle };
-            AutoCompleteBox status = new()
-            {
-                ItemsSource = PracticeRules.Statuses,
-                FilterMode = AutoCompleteFilterMode.None,
-                Text = string.IsNullOrWhiteSpace(practice.Status) ? "Neu" : practice.Status
-            };
-            TextBox notizen = Ui.MultiLineBox();
-            notizen.Height = 120;
-            notizen.Text = practice.Notizen;
-
-            (string Label, Control Field)[] fields =
-            {
-                ("Name", name), ("Fachrichtung", typ), ("E-Mail", email), ("Telefon", telefon), ("Website", website),
-                ("Öffnungszeiten", openingHours), ("Straße", strasse), ("PLZ", plz), ("Ort", ort), ("Quelle", quelle),
-                ("Status", status), ("Notizen", notizen)
-            };
-
-            Grid grid = Ui.Grid(string.Join(",", fields.Select(_ => "Auto")) + ",Auto", "130,*");
-            grid.Margin = new Thickness(16);
-            for (int index = 0; index < fields.Length; index++)
-            {
-                TextBlock label = fields[index].Field == name ? Ui.RequiredLabel(fields[index].Label) : Ui.Text(fields[index].Label, wrap: false);
-                label.VerticalAlignment = fields[index].Field == notizen ? VerticalAlignment.Top : VerticalAlignment.Center;
-                label.Margin = new Thickness(0, 6);
-                grid.Add(label, index);
-                fields[index].Field.Margin = new Thickness(0, 3);
-                grid.Add(fields[index].Field, index, 1);
-            }
-
-            Button save = new() { Content = "Speichern", MinWidth = 100, IsDefault = true };
-            Button cancel = new() { Content = "Abbrechen", MinWidth = 100, IsCancel = true };
-            TextBlock requiredHint = Ui.Text("Felder mit * sind Pflichtfelder.", foreground: Ui.GrayText);
-            save.Click += (_, _) =>
-            {
-                if (string.IsNullOrWhiteSpace(name.Text))
-                {
-                    requiredHint.Text = "Bitte gib einen Namen für die Praxis ein.";
-                    requiredHint.Foreground = Ui.RequiredBrush;
-                    name.Focus();
-                    return;
-                }
-                practice.Name = (name.Text ?? "").Trim();
-                practice.Typ = (typ.Text ?? "").Trim();
-                practice.Email = (email.Text ?? "").Trim();
-                practice.Telefon = (telefon.Text ?? "").Trim();
-                practice.Website = (website.Text ?? "").Trim();
-                practice.OpeningHours = (openingHours.Text ?? "").Trim();
-                practice.Strasse = (strasse.Text ?? "").Trim();
-                practice.PLZ = (plz.Text ?? "").Trim();
-                practice.Ort = (ort.Text ?? "").Trim();
-                practice.Quelle = (quelle.Text ?? "").Trim();
-                practice.Status = string.IsNullOrWhiteSpace(status.Text) ? "Neu" : status.Text.Trim();
-                practice.Notizen = (notizen.Text ?? "").Trim();
-                practice.HatAntwort = string.IsNullOrWhiteSpace(practice.HatAntwort) ? "Nein" : practice.HatAntwort;
-                Close(true);
-            };
-            cancel.Click += (_, _) => Close(false);
-            StackPanel buttons = Ui.Row(8, save, cancel);
-            buttons.HorizontalAlignment = HorizontalAlignment.Right;
-            Grid footer = Ui.Grid("Auto", "*,Auto");
-            footer.Margin = new Thickness(0, 12, 0, 0);
-            footer.Add(requiredHint);
-            footer.Add(buttons, 0, 1);
-            grid.Add(footer, fields.Length, 0, 1, 2);
-            Content = new ScrollViewer { Content = grid };
         }
     }
 }

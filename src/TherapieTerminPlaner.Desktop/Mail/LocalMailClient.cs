@@ -29,9 +29,10 @@ namespace TherapieTerminPlaner
             if (choice == DialogResult.Cancel || choice == DialogResult.None) return LocalMailClientResult.Cancelled;
             if (choice == DialogResult.No) return LocalMailClientResult.NotSent;
 
+            bool openedDraft;
             try
             {
-                Open(message);
+                openedDraft = Open(message);
             }
             catch (Exception error)
             {
@@ -41,7 +42,7 @@ namespace TherapieTerminPlaner
             }
 
             string sentQuestion = "Die Mail wurde in deinem Mailprogramm geöffnet. Bitte prüfe sie dort und klicke auf Senden." +
-                                  (attachments > 0 && !OperatingSystem.IsWindows()
+                                  (openedDraft && !OperatingSystem.IsWindows()
                                       ? "\n\nHinweis: Falls dein Mailprogramm die Mail nur anzeigt, wähle dort „Als neu bearbeiten“."
                                       : "") +
                                   "\n\nHast du die Mail abgeschickt?";
@@ -49,13 +50,14 @@ namespace TherapieTerminPlaner
             return sent ? LocalMailClientResult.Sent : LocalMailClientResult.NotSent;
         }
 
-        private static void Open(MimeMessage message)
+        private static bool Open(MimeMessage message)
         {
-            string? mailto = message.Attachments.Any() ? null : BuildMailto(message);
+            string? mailto = message.Attachments.Any() || !string.IsNullOrWhiteSpace(message.InReplyTo)
+                ? null : BuildMailto(message);
             if (mailto != null && mailto.Length <= MaxMailtoLength)
             {
                 Dialogs.OpenWithSystem(mailto);
-                return;
+                return false;
             }
 
             string folder = Path.Combine(Path.GetTempPath(), "TherapieTerminPlaner", "Mailentwuerfe");
@@ -65,6 +67,7 @@ namespace TherapieTerminPlaner
             message.Headers.Add("X-Unsent", "1");
             message.WriteTo(file);
             Dialogs.OpenWithSystem(file);
+            return true;
         }
 
         private static string BuildMailto(MimeMessage message)

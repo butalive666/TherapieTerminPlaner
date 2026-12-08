@@ -1,12 +1,13 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace TherapieTerminPlaner
 {
-    /// <summary>Dashboard mit Kennzahlen, „Nächste Aufgabe“ und Aufgabenkacheln (DashboardOverviewControl).</summary>
+    /// <summary>Dashboard mit „Nächste Aufgabe“ und Aufgabenkacheln (DashboardOverviewControl).</summary>
     internal sealed class DashboardOverviewView : UserControl
     {
         private const double SummaryCardWidth = 190;
@@ -16,29 +17,14 @@ namespace TherapieTerminPlaner
         private const double NextTaskCardHeight = SummaryCardHeight * 2 + SummaryCardGap;
 
         private readonly PracticeTaskStore _taskStore = new();
+        private readonly AppSettingsStore _settings = new();
+        private bool _taskWindowOpen;
         private readonly Canvas _summary = new();
         private readonly ScrollViewer _summaryScroll;
-        private readonly TextBlock _openTotal = StatValue();
-        private readonly TextBlock _dueToday = StatValue();
-        private readonly TextBlock _overdue = StatValue();
-        private readonly TextBlock _automated = StatValue();
-        private readonly TextBlock _manual = StatValue();
-
         public event EventHandler? TaskWorkChanged;
 
         public DashboardOverviewView()
         {
-            Grid root = Ui.Grid("86,*");
-            root.Margin = new Thickness(12);
-
-            Grid stats = Ui.Grid("*", "*,*,*,*,*");
-            stats.Add(StatBlock("Offen", _openTotal));
-            stats.Add(StatBlock("Heute", _dueToday), 0, 1);
-            stats.Add(StatBlock("Überfällig", _overdue), 0, 2);
-            stats.Add(StatBlock("Automatisierbar", _automated), 0, 3);
-            stats.Add(StatBlock("Manuell", _manual), 0, 4);
-            root.Add(stats);
-
             _summaryScroll = new ScrollViewer { Content = _summary, Margin = new Thickness(10), HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
             _summaryScroll.SizeChanged += (_, _) => LayoutSummaryCards();
             Border groupBorder = new()
@@ -55,36 +41,43 @@ namespace TherapieTerminPlaner
                     }
                 }
             };
-            root.Add(groupBorder, 1);
-            Content = root;
+            groupBorder.Margin = new Thickness(12);
+            Content = groupBorder;
             LoadData();
-        }
-
-        private static TextBlock StatValue() => Ui.Text(size: 22, bold: true, wrap: false);
-
-        private static Control StatBlock(string title, TextBlock value)
-        {
-            StackPanel panel = new() { Margin = new Thickness(8) };
-            panel.Children.Add(Ui.Text(title, foreground: Ui.GrayText, wrap: false));
-            panel.Children.Add(value);
-            return new Border { Background = Ui.White, BorderBrush = Ui.BorderGray, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 8, 8), Child = panel };
         }
 
         public void LoadData()
         {
+            PromoteExpiredCallbacks();
             List<PracticeTask> tasks = _taskStore.LoadOpenTasks();
-            _openTotal.Text = tasks.Count.ToString();
-            _dueToday.Text = tasks.Count(task => task.DueAt.HasValue && task.DueAt.Value.Date == DateTime.Today).ToString();
-            _overdue.Text = tasks.Count(task => task.DueAt.HasValue && task.DueAt.Value.Date < DateTime.Today).ToString();
-            _automated.Text = tasks.Count(task => task.IsAutomated).ToString();
-            _manual.Text = tasks.Count(task => !task.IsAutomated).ToString();
             BuildSummary(tasks);
+        }
+
+        internal void RefreshExpiredCallbacks()
+        {
+            if (PromoteExpiredCallbacks()) TaskWorkChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private bool PromoteExpiredCallbacks()
+        {
+            if (_taskWindowOpen) return false;
+            try
+            {
+                return _taskStore.PromoteExpiredCallbackWaits(DateTime.Now, _settings.Load().Workflow.CallbackWaitDays) > 0;
+            }
+            catch (Exception error)
+            {
+                MailDiagnostics.Failure(MailDebugArea.Aufgaben, "Abgelaufene Rückrufbitten konnten nicht umgewandelt werden", error);
+                return false;
+            }
         }
 
         private void BuildSummary(List<PracticeTask> tasks)
         {
             _summary.Children.Clear();
             _summary.Children.Add(CreateNextTaskCard(tasks));
+            DateTime today = DateTime.Today;
+            DateTime upcomingLimit = today.AddDays(7);
 
             foreach (TaskSummaryDefinition definition in TaskCatalog.SummaryDefinitions)
             {
@@ -100,7 +93,11 @@ namespace TherapieTerminPlaner
                 int paused = matching.Count(task =>
                     string.Equals(task.Status, PracticeTaskStatus.Waiting, StringComparison.OrdinalIgnoreCase) &&
                     !task.IsActionableOn(DateTime.Today));
-                _summary.Children.Add(CreateSummaryCard(definition, active, dueToday, overdue, planned, paused, waitingForPractice));
+                int upcoming = definition.Matches(PracticeTaskTypes.AttendAppointment)
+                    ? matching.Count(task => task.Status != PracticeTaskStatus.Waiting &&
+                        task.DueAt is { } due && due.Date > today && due.Date <= upcomingLimit)
+                    : 0;
+                _summary.Children.Add(CreateSummaryCard(definition, active, dueToday, overdue, planned, paused, waitingForPractice, upcoming));
             }
 
             LayoutSummaryCards();
@@ -109,7 +106,7 @@ namespace TherapieTerminPlaner
         private static bool IsTaskActiveNow(PracticeTask task) => task.IsActionableOn(DateTime.Today);
 
         private Control CreateSummaryCard(TaskSummaryDefinition definition, int active, int dueToday, int overdue,
-            int planned, int paused, bool waitingForPractice)
+            int planned, int paused, bool waitingForPractice, int upcoming)
         {
             Grid body = Ui.Grid("32,*", "10,70,*");
             body.Add(new Border { Background = Ui.Brush(definition.Color) }, 0, 0, 2);
@@ -118,11 +115,19 @@ namespace TherapieTerminPlaner
                 Text = definition.Title, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 8, 8, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             }, 0, 1, 1, 2);
-            body.Add(new TextBlock
+            TextBlock count = new()
             {
-                Text = active.ToString(), FontSize = 26, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            }, 1, 1);
+                FontSize = upcoming > 0 ? 20 : 26, FontWeight = FontWeight.Bold, Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Inlines = new InlineCollection { new Run(active.ToString()) }
+            };
+            if (upcoming > 0)
+            {
+                count.Inlines!.Add(new Run($" +{upcoming}") { Foreground = Ui.RequiredBrush });
+                string appointmentLabel = upcoming == 1 ? "Termin" : "Termine";
+                ToolTip.SetTip(count, $"{upcoming} {appointmentLabel} innerhalb der nächsten sieben Tage");
+            }
+            body.Add(count, 1, 1);
             body.Add(new TextBlock
             {
                 Text = waitingForPractice ? "wartend" : $"fällig: {dueToday}\nüberfällig: {overdue}\ngeplant: {planned}\npausiert: {paused}",
@@ -252,35 +257,45 @@ namespace TherapieTerminPlaner
             }
         }
 
-        internal Task OpenTaskAsync(PracticeTask task) => RunTaskWindowsAsync(TaskWindows.Create(task));
+        internal async Task OpenTaskAsync(PracticeTask task)
+        {
+            if (_taskWindowOpen) return;
+            PromoteExpiredCallbacks();
+            PracticeTask? current = _taskStore.LoadOpenTasks().FirstOrDefault(candidate =>
+                candidate.Id.Equals(task.Id, StringComparison.OrdinalIgnoreCase));
+            if (current == null)
+            {
+                await Dialogs.ShowAsync(Dialogs.OwnerOf(this), "Die ausgewählte Aufgabe ist nicht mehr offen.", "Aufgaben");
+                return;
+            }
+            await RunTaskWindowsAsync(TaskWindows.Create(current));
+        }
 
         private async Task RunTaskWindowsAsync(TaskWorkWindowBase window)
         {
-            Window? owner = Dialogs.OwnerOf(this);
-            while (true)
+            if (_taskWindowOpen || Dialogs.OwnerOf(this) is not { } owner) return;
+            _taskWindowOpen = true;
+            try
             {
-                PracticeTask? requested = null;
-                if (owner != null)
+                while (await window.ShowDialog<DialogResult>(owner) == DialogResult.Retry &&
+                       window.RequestedTask is { } requested)
                 {
-                    DialogResult result = await window.ShowDialog<DialogResult>(owner);
-                    requested = result == DialogResult.Retry ? window.RequestedTask : null;
+                    PracticeTask? next = _taskStore.LoadOpenTasks().FirstOrDefault(task =>
+                        string.Equals(task.Id, requested.Id, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(task.PracticeId, requested.PracticeId, StringComparison.OrdinalIgnoreCase));
+                    if (next == null)
+                    {
+                        await Dialogs.ShowAsync(owner, "Die ausgewählte Aufgabe ist nicht mehr offen.", "Aufgaben");
+                        break;
+                    }
+                    window = TaskWindows.Create(next);
                 }
-                if (requested == null) break;
-
-                PracticeTask? next = _taskStore.LoadOpenTasks().FirstOrDefault(task =>
-                    string.Equals(task.Id, requested.Id, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(task.PracticeId, requested.PracticeId, StringComparison.OrdinalIgnoreCase));
-                if (next == null)
-                {
-                    await Dialogs.ShowAsync(owner, "Die ausgewählte Aufgabe ist nicht mehr offen.", "Aufgaben");
-                    break;
-                }
-
-                window = TaskWindows.Create(next);
             }
-
-            LoadData();
-            TaskWorkChanged?.Invoke(this, EventArgs.Empty);
+            finally
+            {
+                _taskWindowOpen = false;
+                TaskWorkChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
     }
 }

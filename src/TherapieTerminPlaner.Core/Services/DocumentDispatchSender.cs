@@ -139,26 +139,10 @@ namespace TherapieTerminPlaner
             {
                 throw new InvalidOperationException("Es sind noch offene Nachrichten vorhanden.");
             }
-            PracticeTask? followUp = plan.Reminder is { } reminder ? new PracticeTask
-            {
-                Id = $"{task.Id}-{PracticeTaskTypes.ReviewPostalDocuments}",
-                PracticeId = task.PracticeId,
-                Type = PracticeTaskTypes.ReviewPostalDocuments,
-                Title = PostalDocumentReminder.Title,
-                Description = "Prüfen, ob die Unterlagen an die Praxis verschickt wurden.",
-                Channel = "Post",
-                DueAt = reminder.Date,
-                PriorityBase = task.PriorityBase,
-                DisplayLane = task.DisplayLane,
-                ColorKey = "Documents",
-                IsFollowUp = true,
-                Source = "Unterlagen per Post",
-                CalendarExportEnabled = true,
-                CalendarExportedAt = DateTime.Now,
-                CalendarUid = plan.Parts[0].MessageId,
-                Notes = reminder.ToText()
-            } : null;
-            taskStore.CompleteDocumentDispatch(task, snapshot, followUp);
+            IReadOnlyList<PracticeTask> followUps = plan.Reminder is { } reminder
+                ? [reminder.CreateTask(task, plan.Parts[0].MessageId)]
+                : plan.ReplyFollowUps;
+            taskStore.CompleteDispatch(task, snapshot, followUps);
             return true;
         }
     }

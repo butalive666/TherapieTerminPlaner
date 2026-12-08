@@ -41,23 +41,55 @@ namespace TherapieTerminPlaner
         internal static HelpTopic TopicFor(Window window) => window switch
         {
             MainWindow main => main.CurrentHelpTopic,
+            TaskWorkWindowBase { CurrentHelpTaskType: { } type } when TopicForTask(type) is { } topic => topic,
             FirstStartHelpWindow => HelpTopic.QuickStart,
             OnlineSearchWindow or OnlineSearchProgressWindow or ElevenSixteenBrowserSearchWindow or KvRegisterAssistantWindow => HelpTopic.Search,
             PracticeEditWindow => HelpTopic.Practices,
-            MailReplyDraftWindow or MailDebugWindow => HelpTopic.Mail,
-            FirstContactMailTaskWindow or MailFollowUpTaskWindow => HelpTopic.FirstContactMail,
+            PracticeHistoryMailWindow => HelpTopic.Mail,
+            FeedbackContactWindow => HelpTopic.Feedback,
+            VersionHistoryWindow => HelpTopic.Versions,
+            UpdateWindow => HelpTopic.Updates,
+            MailReplyDraftWindow => HelpTopic.Outbox,
+            MailDebugWindow => HelpTopic.Data,
+            FirstContactMailTaskWindow => HelpTopic.FirstContactMail,
+            MailFollowUpTaskWindow => HelpTopic.MailFollowUp,
             FirstContactPhoneTaskWindow => HelpTopic.FirstContactPhone,
-            AppointmentConfirmationTaskWindow or AppointmentPhoneGuideWindow or AppointmentPhoneQuestionsWindow => HelpTopic.AppointmentConfirmation,
+            AppointmentConfirmationTaskWindow or AppointmentPhoneQuestionsWindow => HelpTopic.AppointmentConfirmation,
+            PhoneGuideWindow { Owner: Window guideOwner } => TopicFor(guideOwner),
             AppointmentAttendanceTaskWindow => HelpTopic.AppointmentAttendance,
             DocumentRequestTaskWindow => HelpTopic.Documents,
             PostalDocumentTaskWindow => HelpTopic.Postal,
-            PracticeWaitingTaskWindow => HelpTopic.Waiting,
-            ReplyQuestionTaskWindow or PhoneCallbackTaskWindow => HelpTopic.Review,
+            PracticeWaitingTaskWindow => HelpTopic.AwaitMail,
+            CallbackWaitingTaskWindow => HelpTopic.AwaitCallback,
+            ReplyQuestionTaskWindow => HelpTopic.Review,
+            PhoneCallbackTaskWindow => HelpTopic.PhoneCallback,
             ContactResearchTaskWindow => HelpTopic.Research,
             DocumentSelectionWindow { Title: "Per Post senden" } => HelpTopic.Postal,
             DocumentSelectionWindow { Title: "Dateien der Praxis" } => HelpTopic.Practices,
             DocumentSelectionWindow { Owner: Window owner } => TopicFor(owner),
             _ => HelpTopic.Overview
+        };
+
+        internal static HelpTopic? TopicForTask(string type) => type switch
+        {
+            PracticeTaskTypes.FirstContactMail => HelpTopic.FirstContactMail,
+            PracticeTaskTypes.FirstContactPhone => HelpTopic.FirstContactPhone,
+            PracticeTaskTypes.ResearchContactPath => HelpTopic.Research,
+            PracticeTaskTypes.ResearchContactData => HelpTopic.ResearchContactData,
+            PracticeTaskTypes.FollowUpNoResponse => HelpTopic.FollowUpNoResponse,
+            PracticeTaskTypes.FollowUpWaitingList => HelpTopic.FollowUpWaitingList,
+            PracticeTaskTypes.Recontact => HelpTopic.Recontact,
+            PracticeTaskTypes.PhoneCallback => HelpTopic.PhoneCallback,
+            PracticeTaskTypes.ReviewReply => HelpTopic.Review,
+            PracticeTaskTypes.AnswerQuestion => HelpTopic.AnswerQuestion,
+            PracticeTaskTypes.SendDocuments => HelpTopic.Documents,
+            PracticeTaskTypes.ReviewPostalDocuments => HelpTopic.Postal,
+            PracticeTaskTypes.ConfirmAppointment => HelpTopic.AppointmentConfirmation,
+            PracticeTaskTypes.AttendAppointment => HelpTopic.AppointmentAttendance,
+            PracticeTaskTypes.CalendarExport => HelpTopic.CalendarExport,
+            PracticeTaskTypes.AwaitPracticeMail => HelpTopic.AwaitMail,
+            PracticeTaskTypes.AwaitPracticeCall => HelpTopic.AwaitCallback,
+            _ => null
         };
     }
 

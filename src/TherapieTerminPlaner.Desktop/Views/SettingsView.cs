@@ -66,6 +66,7 @@ namespace TherapieTerminPlaner
         // Ablauf
         private readonly NumericUpDown _noResponseDays = Days();
         private readonly NumericUpDown _waitingListDays = Days();
+        private readonly NumericUpDown _callbackWaitDays = Days();
         private readonly NumericUpDown _pauseFirstContactDays = Days();
         private readonly NumericUpDown _pauseFollowUpDays = Days();
         private readonly NumericUpDown _phoneRetryDays = Days();
@@ -110,7 +111,8 @@ namespace TherapieTerminPlaner
         {
             "Debug" => HelpTopic.Data,
             "Darstellung" => HelpTopic.Design,
-            "Mailvorlagen" => HelpTopic.FirstContactMail,
+            "Mailvorlagen" => HelpTopic.Templates,
+            "Ablauf" => HelpTopic.WorkflowSettings,
             _ => HelpTopic.MailSettings
         };
 
@@ -243,6 +245,7 @@ namespace TherapieTerminPlaner
             _tabFlow.Content = Scroll(Form(
                 ("Nachfrage ohne Antwort nach Tagen", _noResponseDays),
                 ("Warteliste nachfragen nach Tagen", _waitingListDays),
+                ("Auf Rückruf warten (Tage)", _callbackWaitDays),
                 ("Abgewählte Erstkontakt-Mails pausieren", _pauseFirstContactDays),
                 ("Abgewählte Nachfass-Mails pausieren", _pauseFollowUpDays),
                 ("Telefonisch erneut versuchen nach Tagen", _phoneRetryDays),
@@ -431,6 +434,7 @@ namespace TherapieTerminPlaner
             WorkflowSettings workflow = _settings.Workflow;
             _noResponseDays.Value = Math.Clamp(workflow.NoResponseFollowUpDays, 1, 365);
             _waitingListDays.Value = Math.Clamp(workflow.WaitingListFollowUpDays, 1, 365);
+            _callbackWaitDays.Value = Math.Clamp(workflow.CallbackWaitDays, 1, 365);
             _pauseFirstContactDays.Value = Math.Clamp(workflow.PauseUncheckedFirstContactMailDays, 1, 365);
             _pauseFollowUpDays.Value = Math.Clamp(workflow.PauseUncheckedMailFollowUpDays, 1, 365);
             _phoneRetryDays.Value = Math.Clamp(workflow.PhoneRetryDays, 1, 365);
@@ -488,6 +492,7 @@ namespace TherapieTerminPlaner
             WorkflowSettings workflow = _settings.Workflow;
             workflow.NoResponseFollowUpDays = (int)(_noResponseDays.Value ?? 1);
             workflow.WaitingListFollowUpDays = (int)(_waitingListDays.Value ?? 1);
+            workflow.CallbackWaitDays = (int)(_callbackWaitDays.Value ?? 14);
             workflow.PauseUncheckedFirstContactMailDays = (int)(_pauseFirstContactDays.Value ?? 1);
             workflow.PauseUncheckedMailFollowUpDays = (int)(_pauseFollowUpDays.Value ?? 1);
             workflow.PhoneRetryDays = (int)(_phoneRetryDays.Value ?? 1);

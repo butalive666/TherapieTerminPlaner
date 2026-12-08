@@ -49,6 +49,7 @@ namespace TherapieTerminPlaner
     {
         public int NoResponseFollowUpDays { get; set; } = 14;
         public int WaitingListFollowUpDays { get; set; } = 30;
+        public int CallbackWaitDays { get; set; } = 14;
         public int PauseUncheckedFirstContactMailDays { get; set; } = 7;
         public int PauseUncheckedMailFollowUpDays { get; set; } = 7;
         public int PhoneRetryDays { get; set; } = 3;

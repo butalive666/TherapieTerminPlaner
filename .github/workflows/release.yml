@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-v2
+  cancel-in-progress: false
+
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -25,11 +29,21 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - id: v
-        name: Versionsnummer bestimmen (Major.Minor aus .csproj + laufende Nummer)
+        name: Version aus der Desktop-Projektdatei prüfen
         run: |
-          base=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\)\..*</Version>.*:\1:p' src/TherapieTerminPlaner.Desktop/TherapieTerminPlaner.Desktop.csproj | head -1)
-          echo "version=${base:-2.0}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          version=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\.[0-9]*\)</Version>.*:\1:p' src/TherapieTerminPlaner.Desktop/TherapieTerminPlaner.Desktop.csproj)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Die Desktop-Projektdatei braucht eine eindeutige Version wie 2.0.2."
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/v$version"; then
+            echo "::error::Der Tag v$version existiert bereits. Erhöhe die Desktop-Projektversion."
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   windows:
     needs: version
@@ -93,6 +107,7 @@ jobs:
     needs: [version, windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -102,15 +117,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          ls -la dist
-          cat > notes.md <<NOTES
+          packages=(
+            "TherapieTerminPlaner-$VERSION-Windows-x64-Setup.exe"
+            "TherapieTerminPlaner-$VERSION-Windows-x64-portable.zip"
+            "TherapieTerminPlaner-$VERSION-macOS-AppleSilicon.dmg"
+            "TherapieTerminPlaner-$VERSION-macOS-Intel.dmg"
+            "therapieterminplaner_${VERSION}_amd64.deb"
+            "TherapieTerminPlaner-$VERSION-x86_64.AppImage"
+            "TherapieTerminPlaner-$VERSION-Linux-x64.tar.gz"
+          )
+          for package in "${packages[@]}"; do
+            if [[ ! -s "dist/$package" ]]; then
+              echo "::error::Release-Paket fehlt oder ist leer: $package"
+              exit 1
+            fi
+          done
+
+          awk -v heading="## $VERSION" '
+            $0 == heading { in_version = 1; next }
+            /^## / && in_version { exit }
+            in_version { print }
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<NOTES
           Automatisch erstellt aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}).
 
           - **Windows:** \`*-Setup.exe\` installieren oder die portable \`.zip\` entpacken.
           - **macOS:** \`.dmg\` öffnen (Apple Silicon oder Intel) und die App in den Programme-Ordner ziehen. Beim ersten Start Rechtsklick → Öffnen, weil die App nicht von Apple notarisiert ist.
           - **Linux:** \`.deb\` installieren (Debian, Ubuntu, Mint), die \`.AppImage\` ausführbar machen und starten oder die \`.tar.gz\` entpacken.
           NOTES
-          gh release create "v$VERSION" dist/* \
+          gh release create "v$VERSION" "${packages[@]/#/dist/}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "TherapieTerminPlaner $VERSION" \

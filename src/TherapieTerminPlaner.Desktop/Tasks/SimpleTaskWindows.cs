@@ -19,36 +19,6 @@ namespace TherapieTerminPlaner
         }
     }
 
-    internal sealed class PhoneCallbackTaskWindow : GuidedTaskWindowBase
-    {
-        public PhoneCallbackTaskWindow(string? initialTaskId = null)
-            : base("Telefonischer Rückruf", Ui.Rgb(231, 126, 55),
-                new[] { PracticeTaskTypes.PhoneCallback },
-                new[]
-                {
-                    "Rückruf durchgeführt", "Nicht erreicht", "Neuer Rückruf", "Warteliste",
-                    "Termin erhalten", "Unterlagen nötig", "Absage", "Unklar"
-                },
-                showContactHistory: true, initialTaskId: initialTaskId)
-        {
-        }
-    }
-
-    internal sealed class ReplyQuestionTaskWindow : GuidedTaskWindowBase
-    {
-        public ReplyQuestionTaskWindow(string? initialTaskId = null)
-            : base("Antworten und Rückfragen", Ui.Rgb(238, 204, 92),
-                new[] { PracticeTaskTypes.ReviewReply, PracticeTaskTypes.AnswerQuestion },
-                new[]
-                {
-                    "Antwort lesen", "Rückfrage beantworten", "Terminangebot prüfen", "Unterlagen gefordert",
-                    "Warteliste", "Absage", "Ungeeignet", "Unklar"
-                },
-                showContactHistory: true, initialTaskId: initialTaskId)
-        {
-        }
-    }
-
     internal sealed class PostalDocumentTaskWindow : GuidedTaskWindowBase
     {
         private readonly PracticeTaskStore _tasks = new();

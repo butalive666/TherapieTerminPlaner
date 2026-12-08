@@ -5,51 +5,62 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Threading;
 
 namespace TherapieTerminPlaner
 {
     internal sealed record AppointmentPhoneQuestions(bool RequestCall, bool RequestMail, IReadOnlyList<string> Questions);
 
-    internal sealed class AppointmentPhoneGuideWindow : TaskWorkWindowBase
+    internal sealed class PhoneGuideWindow : TaskWorkWindowBase
     {
-        private readonly ToggleButton _calendar = new()
-        {
-            Content = "Kalendereintrag senden", HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0)
-        };
         private readonly Button _done = new() { Content = "Erledigt", Width = 92 };
-        private readonly TextBox _note = Ui.MultiLineBox();
-        private readonly TextBlock _noteStatus = Ui.Text("", wrap: false);
-        private readonly DispatcherTimer _noteTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
-        private readonly Action<string> _saveNote;
-        private string _savedNote;
+        private readonly PhoneConversationNoteView _note = new();
         private bool _busy;
 
-        internal AppointmentPhoneGuideWindow(string title, string practice, AppointmentPhoneContact contact,
+        internal PhoneGuideWindow(string title, string practice, AppointmentPhoneContact contact,
             string guide, string savedNote, Action<string> saveNote, bool calendarAvailable, bool calendarSent,
-            Func<bool, string, Task> complete) : base(title)
+            Func<bool, string, Task> complete)
+            : this(title, practice, contact, guide, savedNote, saveNote, Ui.Rgb(83, 176, 112),
+                CalendarOption(calendarAvailable, calendarSent), complete)
+        {
+        }
+
+        private PhoneGuideWindow(string title, string practice, AppointmentPhoneContact contact,
+            string guide, string savedNote, Action<string> saveNote, Color accent, ToggleButton calendar,
+            Func<bool, string, Task> complete)
+            : this(title, practice, contact, guide, savedNote, saveNote, accent, calendar,
+                note => complete(calendar.IsChecked == true, note))
+        {
+        }
+
+        internal PhoneGuideWindow(string title, string practice, AppointmentPhoneContact contact, string guide,
+            string savedNote, Action<string> saveNote, Color accent, PhoneCallbackOutcomeView outcomes, Action<string> complete)
+            : this(title, practice, contact, guide, savedNote, saveNote, accent, outcomes, note =>
+            {
+                complete(note);
+                return Task.CompletedTask;
+            })
+        {
+            Width = 720;
+            Height = 868;
+            MinWidth = 550;
+            MinHeight = 660;
+            _done.Content = "Ergebnis speichern";
+            _done.Width = 155;
+            Opened += (_, _) => FitTaskWindowToWorkArea();
+        }
+
+        private PhoneGuideWindow(string title, string practice, AppointmentPhoneContact contact, string guide,
+            string savedNote, Action<string> saveNote, Color accent, Control outcome, Func<string, Task> complete) : base(title)
         {
             Width = 690;
             Height = 680;
             MinWidth = 420;
             MinHeight = 600;
             HeaderLabel.Text = practice;
-            _saveNote = saveNote;
-            _note.Text = savedNote;
-            _savedNote = _note.Text ?? "";
-            _noteStatus.Text = savedNote.Length > 0 ? "Gespeichert" : "Wird automatisch gespeichert";
-            _note.TextChanged += (_, _) =>
-            {
-                _noteStatus.Text = "Wird gespeichert …";
-                _noteTimer.Stop();
-                _noteTimer.Start();
-            };
-            _noteTimer.Tick += (_, _) => SaveNote();
+            _note.LoadNote(savedNote, saveNote);
 
-            Color accent = Color.FromRgb(83, 176, 112);
             int additionalLines = Math.Clamp(contact.Numbers.Count - 1, 0, 3);
-            Grid layout = Ui.Grid($"{150 + (additionalLines == 0 ? 0 : 20 + additionalLines * 17)},58*,42*,42");
+            Grid layout = Ui.Grid($"{150 + (additionalLines == 0 ? 0 : 20 + additionalLines * 17)},58*,42*,Auto");
             Control contactCard = BuildContactCard(contact, accent);
             contactCard.Margin = new Thickness(0, 0, 0, TaskSectionGap);
             layout.Add(contactCard);
@@ -58,27 +69,20 @@ namespace TherapieTerminPlaner
             Control guideCard = CreateTaskCard("Gesprächsleitfaden", accent, guideBox);
             guideCard.Margin = new Thickness(0, 0, 0, TaskSectionGap);
             layout.Add(guideCard, 1);
-            Grid noteLayout = Ui.Grid("*,22");
-            noteLayout.Add(_note);
-            noteLayout.Add(_noteStatus, 1);
-            layout.Add(CreateTaskCard("Gesprächsnotiz", accent, noteLayout), 2);
-            layout.Add(_calendar, 3);
+            layout.Add(CreateTaskCard("Gesprächsnotiz", accent, _note), 2);
+            layout.Add(outcome, 3);
             ContentPanel.Children.Add(layout);
-
-            _calendar.IsEnabled = calendarAvailable && !calendarSent;
-            _calendar.IsChecked = calendarSent;
-            if (calendarSent) _calendar.Content = "Kalendereintrag gesendet";
             AddBottomActionButton(_done);
             CloseButton.Width = 92;
             _done.Click += async (_, _) =>
             {
-                if (!SaveNote()) return;
+                if (_busy || !_note.Save()) return;
                 _busy = true;
                 ContentPanel.IsEnabled = false;
                 BottomActionPanel.IsEnabled = false;
                 try
                 {
-                    await complete(_calendar.IsChecked == true, _savedNote);
+                    await complete(_note.SavedNote);
                 }
                 catch (Exception error)
                 {
@@ -93,14 +97,9 @@ namespace TherapieTerminPlaner
                 }
                 CloseWithResult(DialogResult.Ok);
             };
-            Closing += (_, e) => { if (_busy || !SaveNote()) e.Cancel = true; };
+            Closing += (_, e) => { if (_busy || !_note.Save()) e.Cancel = true; };
             KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
-            Opened += (_, _) =>
-            {
-                _note.Focus();
-                _note.CaretIndex = _note.Text?.Length ?? 0;
-            };
-            Closed += (_, _) => _noteTimer.Stop();
+            Opened += (_, _) => _note.FocusEditor();
         }
 
         private static Control BuildContactCard(AppointmentPhoneContact contact, Color accent)
@@ -125,33 +124,13 @@ namespace TherapieTerminPlaner
             return CreateTaskCard("Ansprechpartner", accent, new ScrollViewer { Content = details }, surfaceColor: surface);
         }
 
-        private bool SaveNote()
+        private static ToggleButton CalendarOption(bool available, bool sent) => new()
         {
-            _noteTimer.Stop();
-            string text = _note.Text ?? "";
-            if (text == _savedNote)
-            {
-                _noteStatus.Text = "Gespeichert";
-                _noteStatus.Foreground = Ui.TextBrush;
-                return true;
-            }
-
-            try
-            {
-                _saveNote(text);
-                _savedNote = text;
-                _noteStatus.Text = "Gespeichert";
-                _noteStatus.Foreground = Ui.TextBrush;
-                return true;
-            }
-            catch (Exception)
-            {
-                _noteStatus.Text = "Speichern fehlgeschlagen. Bitte erneut versuchen.";
-                _noteStatus.Foreground = Brushes.Firebrick;
-                _note.Focus();
-                return false;
-            }
-        }
+            Content = sent ? "Kalendereintrag gesendet" : "Kalendereintrag senden",
+            Height = 34, HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0),
+            IsEnabled = available && !sent, IsChecked = sent
+        };
     }
 
     internal sealed class AppointmentPhoneQuestionsWindow : TaskWorkWindowBase

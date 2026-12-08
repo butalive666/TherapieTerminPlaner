@@ -62,9 +62,9 @@ namespace TherapieTerminPlaner
         private readonly RadioButton rbConfirmByPhone = new() { Content = "telefonisch bestätigen", GroupName = "confirmVia" };
         private readonly TextBlock lblTopTitle = Ui.Text("", bold: true, wrap: false);
         private readonly TextBox txtTopEditor = Ui.MultiLineBox();
-        private readonly Grid replyLayout = Ui.Grid("28,Auto,65*,Auto,35*");
+        private const string OriginalMailHeading = "--- Ursprüngliche Nachricht ---";
+        private readonly Grid replyLayout = Ui.Grid("28,Auto,*,Auto");
         private readonly TextBox txtReplySubject = new();
-        private readonly TextBox txtOriginalMail = Ui.MultiLineBox(readOnly: true);
         private readonly Grid subjectRow = Ui.Grid("Auto", "Auto,*");
         private readonly ScrollViewer attachmentPanel = new() { MaxHeight = 90 };
         private readonly StackPanel attachmentList = new() { Spacing = 2 };
@@ -182,7 +182,6 @@ namespace TherapieTerminPlaner
             replyLayout.Add(subjectRow, 1);
             replyLayout.Add(txtTopEditor, 2);
             replyLayout.Add(attachmentPanel, 3);
-            replyLayout.Add(txtOriginalMail, 4);
 
             Control card = CreateTaskCard("Bestätigung vorbereiten", AppointmentColor, replyLayout, emphasized: true);
             card.Margin = new Thickness(0, 0, 0, TaskSectionGap);
@@ -274,7 +273,6 @@ namespace TherapieTerminPlaner
                 lblPracticeDetails.Text = "Aktuell ist keine Terminbestätigung fällig.";
                 txtTopEditor.Text = "";
                 txtReplySubject.Text = "";
-                txtOriginalMail.Text = "";
                 ShowReplyFields(false);
                 appointmentDatePanel.IsVisible = false;
                 nextStepsLayout.RowDefinitions[0].Height = new GridLength(0);
@@ -419,18 +417,10 @@ namespace TherapieTerminPlaner
             _documentParagraph = "";
             txtReplySubject.Text = ReplacePlaceholders(subjectTemplate, row, settings.Mail.DisplayName);
             txtTopEditor.Text = ReplacePlaceholders(bodyTemplate, row, settings.Mail.DisplayName).ReplaceLineEndings("\r\n");
-            txtOriginalMail.Text = _incomingMail == null ? "" :
-                "--- Ursprüngliche Nachricht ---\r\n" +
-                "Von: " + _incomingMail.From + "\r\n" +
-                "Datum: " + _incomingMail.SentOrReceivedAt + "\r\n" +
-                "Betreff: " + _incomingMail.Subject + "\r\n\r\n" +
-                _incomingMail.BodyText.ReplaceLineEndings("\r\n");
             if (_sentConfirmation != null)
             {
                 txtReplySubject.Text = _sentConfirmation.Subject;
-                string sentBody = _sentConfirmation.BodyText.ReplaceLineEndings("\r\n");
-                int quoteStart = sentBody.LastIndexOf("\r\n\r\n--- Ursprüngliche Nachricht ---", StringComparison.Ordinal);
-                txtTopEditor.Text = quoteStart < 0 ? sentBody : sentBody[..quoteStart];
+                txtTopEditor.Text = _sentConfirmation.BodyText.ReplaceLineEndings("\r\n");
                 _attachments.AddRange(_sentConfirmation.AttachmentPaths);
                 RefreshAttachmentList();
                 return;
@@ -456,8 +446,26 @@ namespace TherapieTerminPlaner
                     ? (txtTopEditor.Text ?? "").Replace(QuestionPlaceholder, "", StringComparison.Ordinal) : "";
             }
 
+            if (_incomingMail is { } original)
+            {
+                txtTopEditor.Text = (txtTopEditor.Text ?? "").TrimEnd() + $"\r\n\r\n{OriginalMailHeading}\r\n" +
+                    $"Von: {original.From}\r\nDatum: {original.SentOrReceivedAt}\r\nBetreff: {original.Subject}\r\n\r\n" +
+                    original.BodyText.ReplaceLineEndings("\r\n");
+            }
+            txtTopEditor.CaretIndex = 0;
             UpdateDocumentsInDraft();
         }
+
+        private (string Answer, string Quote) GetReplyParts()
+        {
+            string body = (txtTopEditor.Text ?? "").ReplaceLineEndings("\r\n");
+            if (body.StartsWith(OriginalMailHeading, StringComparison.Ordinal)) return ("", body);
+            int quoteStart = body.IndexOf("\r\n" + OriginalMailHeading, StringComparison.Ordinal);
+            return quoteStart < 0 ? (body, "") : (body[..quoteStart], body[quoteStart..]);
+        }
+
+        private void UpdateReplyText(string answer, string quote) =>
+            txtTopEditor.Text = quote.Length == 0 ? answer : answer.TrimEnd() + "\r\n\r\n" + quote.TrimStart('\r', '\n');
 
         // ------------------------------------------------------------ Mailantwort
 
@@ -514,7 +522,8 @@ namespace TherapieTerminPlaner
             }
 
             string suggestion = "- " + date;
-            List<string> lines = (txtTopEditor.Text ?? "").ReplaceLineEndings("\r\n").Split("\r\n").ToList();
+            (string answer, string quote) = GetReplyParts();
+            List<string> lines = answer.TrimEnd().Split("\r\n").ToList();
             if (lines.Contains(suggestion)) return;
 
             int heading = lines.IndexOf(AlternativeDatesHeading);
@@ -538,14 +547,15 @@ namespace TherapieTerminPlaner
                 }
             }
 
-            txtTopEditor.Text = string.Join("\r\n", lines);
+            UpdateReplyText(string.Join("\r\n", lines), quote);
         }
 
         private void FocusQuestion()
         {
             txtTopEditor.Focus();
             string text = txtTopEditor.Text ?? "";
-            int start = text.IndexOf(QuestionPlaceholder, StringComparison.Ordinal);
+            int start = GetReplyParts().Answer.Contains(QuestionPlaceholder, StringComparison.Ordinal)
+                ? text.IndexOf(QuestionPlaceholder, StringComparison.Ordinal) : -1;
             if (start >= 0)
             {
                 txtTopEditor.SelectionStart = start;
@@ -566,7 +576,7 @@ namespace TherapieTerminPlaner
 
         private bool QuestionIsMissing()
         {
-            string body = txtTopEditor.Text ?? "";
+            string body = GetReplyParts().Answer;
             if (body.Contains(QuestionPlaceholder, StringComparison.Ordinal)) return true;
             if (_documentParagraph.Length > 0) body = body.Replace(_documentParagraph, "", StringComparison.Ordinal);
             return body.Where(character => !char.IsWhiteSpace(character))
@@ -575,10 +585,7 @@ namespace TherapieTerminPlaner
 
         private void ShowReplyFields(bool mailMode)
         {
-            bool showOriginal = mailMode && _incomingMail != null;
             subjectRow.IsVisible = mailMode;
-            txtOriginalMail.IsVisible = showOriginal;
-            replyLayout.RowDefinitions[4].Height = showOriginal ? new GridLength(35, GridUnitType.Star) : new GridLength(0);
             SetAttachmentListVisibility(mailMode);
         }
 
@@ -595,7 +602,8 @@ namespace TherapieTerminPlaner
             string newDate = dtpAppointment.Value.ToString("dd.MM.yyyy HH:mm");
             if (_draftAppointmentDate.Length > 0)
             {
-                txtTopEditor.Text = (txtTopEditor.Text ?? "").Replace(_draftAppointmentDate, newDate, StringComparison.Ordinal);
+                (string answer, string quote) = GetReplyParts();
+                UpdateReplyText(answer.Replace(_draftAppointmentDate, newDate, StringComparison.Ordinal), quote);
                 txtReplySubject.Text = (txtReplySubject.Text ?? "").Replace(_draftAppointmentDate, newDate, StringComparison.Ordinal);
             }
             _draftAppointmentDate = newDate;
@@ -624,7 +632,8 @@ namespace TherapieTerminPlaner
 
         private void UpdateDocumentsInDraft()
         {
-            string body = (txtTopEditor.Text ?? "").ReplaceLineEndings("\r\n");
+            (string body, string quote) = GetReplyParts();
+            body = body.TrimEnd();
             if (_documentParagraph.Length > 0)
             {
                 int previous = body.LastIndexOf(_documentParagraph, StringComparison.Ordinal);
@@ -651,7 +660,7 @@ namespace TherapieTerminPlaner
                 body = body.Insert(signatureStart >= 0 ? signatureStart : body.Length, _documentParagraph);
             }
 
-            txtTopEditor.Text = body;
+            UpdateReplyText(body, quote);
             RefreshAttachmentList();
             RefreshActionTiles();
         }
@@ -953,9 +962,9 @@ namespace TherapieTerminPlaner
                 throw new InvalidOperationException("Für diese Praxis ist keine gültige E-Mail-Adresse gespeichert.");
 
             string subject = (txtReplySubject.Text ?? "").Trim();
+            if (subject.Length == 0 || string.IsNullOrWhiteSpace(GetReplyParts().Answer))
+                throw new InvalidOperationException("Bitte ergänze Betreff und Antworttext.");
             string body = (txtTopEditor.Text ?? "").Trim();
-            if (subject.Length == 0 || body.Length == 0) throw new InvalidOperationException("Bitte ergänze Betreff und Antworttext.");
-            if (_incomingMail != null) body += "\r\n\r\n" + (txtOriginalMail.Text ?? "").TrimEnd();
 
             MimeMessage message = _mailService.CreateMessage(settings, practice.Name, recipient.Address, subject, body, _attachments);
             if (message.Attachments.Count() != _attachments.Count)
@@ -1115,7 +1124,7 @@ namespace TherapieTerminPlaner
             };
             string guide = BuildPhoneGuide(mode, questions);
             string note = _taskStore.LoadPhoneGuideNote(row.Task.Id);
-            AppointmentPhoneGuideWindow form = new(title, GetPracticeName(row), contact, guide,
+            PhoneGuideWindow form = new(title, GetPracticeName(row), contact, guide,
                 note, text => _taskStore.SavePhoneGuideNote(row.Task.Id, text),
                 mode == ReplyMode.Confirm, row.Task.CalendarExportedAt.HasValue,
                 (calendar, text) => CompletePhoneGuideAsync(row, mode, questions, calendar, text));

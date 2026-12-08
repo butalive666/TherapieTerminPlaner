@@ -13,7 +13,11 @@ namespace TherapieTerminPlaner
         private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
         private readonly TextBlock _today = Ui.Text(size: 16, bold: true, wrap: false);
         private readonly TextBlock _month = Ui.Text(bold: true, wrap: false);
-        private readonly ComboBox _year = new() { Margin = new Thickness(0, 0, 14, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        private readonly ComboBox _year = new()
+        {
+            Margin = new Thickness(0, 0, 14, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Center, Height = 30
+        };
         private readonly Grid _days = new();
         private List<PracticeTask> _tasks = new();
         private DateTime _visibleMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -35,6 +39,7 @@ namespace TherapieTerminPlaner
             Button today = Ui.Button("Heute", 78, 30, (_, _) => ShowRollingTodayWindow());
             today.Margin = new Thickness(0, 0, 14, 0);
             _month.HorizontalAlignment = HorizontalAlignment.Center;
+            _month.VerticalAlignment = _today.VerticalAlignment = VerticalAlignment.Center;
 
             int currentYear = DateTime.Today.Year;
             for (int year = currentYear - 5; year <= currentYear + 10; year++) _year.Items.Add(year);

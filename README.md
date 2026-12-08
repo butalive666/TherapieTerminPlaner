@@ -59,14 +59,25 @@ Alle Pakete auf einmal erzeugt die GitHub Action (siehe unten).
 ### Automatisches Release über GitHub Actions
 
 `.github/workflows/release.yml` baut nach jedem Push auf die Branches `2.0.0` oder `2.0-crossplatform` alle Pakete auf echten
-Windows-, macOS- und Linux-Rechnern von GitHub und veröffentlicht sie als neues Release
-(Version `2.0.<laufende Nummer>`; Major/Minor kommen aus `<Version>` in der Desktop-`.csproj`).
-Reine Änderungen an `.md`-Dateien lösen keinen Build aus. Manuell starten: Actions → „Build und Release“ → „Run workflow“.
+Windows-, macOS- und Linux-Rechnern von GitHub und veröffentlicht sie als neues Release. Die Version in der Desktop-Projektdatei
+gilt für die Anwendung, die Paketnamen und den Tag. Erhöhe sie vor dem Release-Push. Der Workflow meldet bereits verwendete Tags vor dem Paketbau.
+Reine Änderungen an `.md`-Dateien lösen keinen Build aus. Starte den Workflow bei Bedarf über Actions → „Build und Release“ → „Run workflow“.
 
 Voraussetzung im Repository: Settings → Actions → General → Workflow permissions → „Read and write permissions“.
 
 Hinweis macOS: Das Paket ist nicht signiert. Beim ersten Start ggf. per Rechtsklick → „Öffnen“
 bestätigen oder `xattr -dr com.apple.quarantine <Ordner>` ausführen.
+
+### Programmupdates
+
+„Nach Updates suchen“ zeigt die neueste veröffentlichte v2-Version und das Paket für die aktuelle Installation. Erst mit
+„Update installieren“ lädt der Planer das Paket herunter, prüft dessen SHA-256-Prüfsumme und öffnet das Setup, das Paket
+oder den Downloadordner. Das Windows-Setup aktualisiert eine installierte Ausgabe. Portable Archive, DMGs und AppImages
+werden mit den üblichen Schritten für das jeweilige Betriebssystem übernommen.
+
+GitHub Actions hinterlegt das Release-Repository im Build. Für lokale Builds kann `TTP_UPDATE_REPOSITORY` als
+`Eigentümer/Repository` gesetzt werden. Bei einem privaten Repository braucht die laufende App zusätzlich
+`TTP_UPDATE_GITHUB_TOKEN` mit Leserechten auf die Repository-Inhalte.
 
 ## Daten und Kompatibilität
 

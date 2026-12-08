@@ -1,5 +1,13 @@
 # Versionshistorie
 
+## 2.0.2
+
+- **Programmupdates:** Die App bietet das passende Paket für die aktuelle Installation an und startet den Download erst nach Bestätigung.
+- **Aufgaben:** Telefonische Rückfragen, Rückruffristen, Folgeaufgaben und Postversand wurden aus 1.0.2 übernommen.
+- **Praxisdetails und Hauptleiste:** Erweiterte Praxisansicht, Feedback, Versionshistorie und direkter Einstieg in die Aufgabenbearbeitung.
+- **Terminbestätigung und Kalender:** Ein gemeinsamer Editor für Antwort und zitierte Originalnachricht, rote Anzeige für Termine der nächsten sieben Tage und bündige Kalenderbedienelemente.
+- **Hilfe und Disclaimer:** Ausführliche Anleitungen zu Aufgaben und Menüpunkten, zusätzliche Beispiel-Screenshots und Hinweise zur Therapiesuche und zum Datenschutz.
+
 ## 2.0.0 (in Arbeit)
 
 - **Plattformunabhängig:** Neu aufgebaut mit Avalonia UI und .NET 8. Läuft unter Windows, macOS (Intel und Apple Silicon) und Linux.

@@ -12,6 +12,7 @@ namespace TherapieTerminPlaner
         private readonly DataGrid lvTasks = Ui.DataGrid();
         private readonly TextBox txtSubjectPreview = new() { IsReadOnly = true };
         private readonly TextBox txtBodyPreview = Ui.MultiLineBox(readOnly: true);
+        private readonly TextBlock lblTaskReason = Ui.Text(foreground: Ui.GrayText, ellipsis: true);
         private readonly TextBlock lblSelectedPractice = Ui.Text(foreground: Ui.GrayText, wrap: false, ellipsis: true);
         private readonly Button btnPauseUnchecked = new() { MinWidth = 205 };
         private readonly Button btnSendMails = new() { MinWidth = 150, IsEnabled = false };
@@ -25,7 +26,8 @@ namespace TherapieTerminPlaner
         {
             lvTasks.Columns.Add(TaskRow.CheckColumn());
             lvTasks.Columns.Add(Ui.Column("Fällig", nameof(TaskRow.DueText), 82));
-            lvTasks.Columns.Add(Ui.Column("Nachfassart", nameof(TaskRow.Extra1), 160));
+            lvTasks.Columns.Add(Ui.Column("Status", nameof(TaskRow.Extra2), 95));
+            lvTasks.Columns.Add(Ui.Column("Grund", nameof(TaskRow.Extra1), 155));
             lvTasks.Columns.Add(Ui.Column("Praxis / Arzt", nameof(TaskRow.PracticeName), 230));
             lvTasks.Columns.Add(Ui.Column("Ort", nameof(TaskRow.Location), 130));
             lvTasks.Columns.Add(Ui.Column("E-Mail", nameof(TaskRow.Email), 220));
@@ -41,17 +43,18 @@ namespace TherapieTerminPlaner
             AddBottomActionButton(btnSendMails);
             UpdateActionButtonTexts(0, 0);
 
-            Grid preview = Ui.Grid("30,26,34,26,*,112");
+            Grid preview = Ui.Grid("30,38,26,34,26,*,112");
             txtBodyPreview.Margin = new Thickness(0, 0, 0, TaskSectionGap);
             preview.Add(lblSelectedPractice);
-            preview.Add(Ui.Text("Betreff"), 1);
-            preview.Add(txtSubjectPreview, 2);
-            preview.Add(Ui.Text("Mailtext"), 3);
-            preview.Add(txtBodyPreview, 4);
-            preview.Add(CreatePracticeTaskLinks(), 5);
+            preview.Add(lblTaskReason, 1);
+            preview.Add(Ui.Text("Betreff"), 2);
+            preview.Add(txtSubjectPreview, 3);
+            preview.Add(Ui.Text("Mailtext"), 4);
+            preview.Add(txtBodyPreview, 5);
+            preview.Add(CreatePracticeTaskLinks(), 6);
 
             Grid split = Ui.Grid("*", "620*,Auto,430*");
-            split.Add(CreateTaskCard("Fällige Mail-Nachfass-Aufgaben", Ui.Rgb(79, 119, 196), lvTasks, emphasized: true));
+            split.Add(CreateTaskCard("Mail-Nachfass-Aufgaben", Ui.Rgb(79, 119, 196), lvTasks, emphasized: true));
             split.Add(new GridSplitter { Width = TaskSectionGap, Background = Avalonia.Media.Brushes.Transparent }, 0, 1);
             split.Add(CreateTaskCard("Vorlage für ausgewählte Nachfass-Mail", Ui.Rgb(210, 214, 220), preview), 0, 2);
             ContentPanel.Children.Add(split);
@@ -67,26 +70,31 @@ namespace TherapieTerminPlaner
                 .ToDictionary(practice => practice.Id, StringComparer.OrdinalIgnoreCase);
 
             _isLoadingList = true;
-            _rows = LoadTasksForWorkList(_taskStore, task => !task.DueAt.HasValue || task.DueAt.Value.Date <= DateTime.Today)
+            DateTime today = DateTime.Today;
+            _rows = LoadTasksForWorkList(_taskStore,
+                    task => task.Status != PracticeTaskStatus.Waiting || task.IsActionableOn(today))
                 .Where(IsFollowUpTask)
                 .Select(task =>
                 {
                     practicesById.TryGetValue(task.PracticeId, out PracticeEntry? practice);
-                    return new TaskRow(task, practice) { Extra1 = GetFollowUpKind(task) };
+                    bool canCheck = task.IsActionableOn(today);
+                    return new TaskRow(task, practice)
+                    {
+                        Extra1 = GetFollowUpKind(task),
+                        Extra2 = canCheck ? "Fällig" : task.Status == PracticeTaskStatus.Waiting ? "Pausiert" : "Geplant",
+                        CanCheck = canCheck,
+                        IsChecked = canCheck,
+                        Highlight = canCheck && !FirstContactMailTaskWindow.IsValidMail(practice?.Email)
+                    };
                 })
-                .OrderByDescending(row => row.Task.PriorityComputed)
+                .OrderByDescending(row => row.CanCheck)
+                .ThenByDescending(row => row.Task.PriorityComputed)
                 .ThenBy(row => row.Task.DueAt ?? DateTime.MaxValue)
                 .ThenBy(row => row.Practice?.Name ?? row.Task.PracticeName)
                 .ToList();
 
-            bool allWorkable = _rows.All(row => CanWorkOnTask(row.Task));
             foreach (TaskRow row in _rows)
-            {
-                row.CanCheck = allWorkable;
-                row.IsChecked = CanWorkOnTask(row.Task);
-                row.Highlight = !FirstContactMailTaskWindow.IsValidMail(row.Practice?.Email);
                 row.CheckedChanged += (_, _) => UpdateSelectedCount();
-            }
 
             lvTasks.ItemsSource = _rows;
             _isLoadingList = false;
@@ -101,6 +109,7 @@ namespace TherapieTerminPlaner
             if (row == null)
             {
                 lblSelectedPractice.Text = "Keine Aufgabe ausgewählt.";
+                lblTaskReason.Text = "";
                 txtSubjectPreview.Text = "";
                 txtBodyPreview.Text = "";
                 btnSendMails.IsEnabled = false;
@@ -108,6 +117,7 @@ namespace TherapieTerminPlaner
             }
 
             lblSelectedPractice.Text = row.PracticeName;
+            lblTaskReason.Text = string.IsNullOrWhiteSpace(row.Task.Description) ? GetFollowUpKind(row.Task) : row.Task.Description;
             txtSubjectPreview.Text = ReplacePlaceholders(GetSubjectTemplate(row.Task), row, _ownName);
             txtBodyPreview.Text = ReplacePlaceholders(GetBodyTemplate(row.Task), row, _ownName);
             btnSendMails.IsEnabled = GetCheckedRows().Any();
@@ -283,8 +293,8 @@ namespace TherapieTerminPlaner
             return IsWaitingListFollowUp(task) ? "Warteliste" : "Keine Antwort";
         }
 
-        private List<TaskRow> GetCheckedRows() => _rows.Where(row => row.IsChecked && CanWorkOnTask(row.Task)).ToList();
-        private List<TaskRow> GetUncheckedRows() => _rows.Where(row => !row.IsChecked && CanWorkOnTask(row.Task)).ToList();
+        private List<TaskRow> GetCheckedRows() => _rows.Where(row => row.IsChecked && row.Task.IsActionableOn(DateTime.Today)).ToList();
+        private List<TaskRow> GetUncheckedRows() => _rows.Where(row => !row.IsChecked && row.Task.IsActionableOn(DateTime.Today)).ToList();
 
         private static string ReplacePlaceholders(string template, TaskRow row, string ownName)
         {

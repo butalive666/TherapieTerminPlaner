@@ -33,18 +33,18 @@ namespace TherapieTerminPlaner
         private Grid tilePanel = null!;
 
         private int _currentIndex;
-        private string _selectedAction = "";
+
 
         protected PracticeTask? CurrentTask => _rows.Count > 0 ? _rows[_currentIndex].Task : null;
         protected PracticeEntry? CurrentPractice => _rows.Count > 0 ? _rows[_currentIndex].Practice : null;
         protected IReadOnlyList<Button> ActionButtons => _tileButtons;
         protected TextBox ActionEditor => txtNotes;
-        protected string SelectedAction => _selectedAction;
+        protected event EventHandler? CurrentTaskChanging;
         protected event EventHandler? CurrentTaskChanged;
 
         protected GuidedTaskWindowBase(string title, Color accentColor, string[] taskTypes, string[] actionTiles,
             bool showContactHistory = false, string? initialTaskId = null, double taskCardHeightPercent = 42,
-            bool showTaskMetadata = true)
+            bool showTaskMetadata = true, int actionRowHeight = 63)
             : base(title, initialTaskId)
         {
             _accentColor = accentColor;
@@ -63,12 +63,12 @@ namespace TherapieTerminPlaner
                 Opened += (_, _) => _contactHistory.FocusLatest();
             }
 
-            InitializeGuidedUi(title, taskCardHeightPercent);
+            InitializeGuidedUi(title, taskCardHeightPercent, actionRowHeight);
             LoadData();
             KeyDown += OnGuidedKeyDown;
         }
 
-        private void InitializeGuidedUi(string title, double taskCardHeightPercent)
+        private void InitializeGuidedUi(string title, double taskCardHeightPercent, int actionRowHeight)
         {
             Grid root = Ui.Grid("64,*");
             root.Add(BuildNavigationBar());
@@ -79,7 +79,7 @@ namespace TherapieTerminPlaner
 
             cards.Add(BuildContactCard(), 0, 0, 2);
             cards.Add(BuildTaskCard(title), 0, 1);
-            cards.Add(BuildActionCard(), 1, 1);
+            cards.Add(BuildActionCard(actionRowHeight), 1, 1);
             if (_contactHistory != null)
             {
                 _contactHistoryCard = CreateTaskCard("Kontaktverlauf", _accentColor, _contactHistory, emphasized: true);
@@ -138,10 +138,11 @@ namespace TherapieTerminPlaner
             return card;
         }
 
-        private Control BuildActionCard()
+        private Control BuildActionCard(int rowHeight)
         {
-            Grid content = Ui.Grid("126,*");
-            tilePanel = Ui.Grid("*,*", "*,*,*,*");
+            int rows = Math.Max(2, (_actionTiles.Length + 3) / 4);
+            Grid content = Ui.Grid($"{rows * rowHeight},*");
+            tilePanel = Ui.Grid(string.Join(",", Enumerable.Repeat("*", rows)), "*,*,*,*");
             for (int index = 0; index < _actionTiles.Length; index++)
             {
                 if (string.IsNullOrEmpty(_actionTiles[index])) continue;
@@ -153,10 +154,22 @@ namespace TherapieTerminPlaner
             }
 
             txtNotes = Ui.MultiLineBox();
+            txtNotes.NewLine = "\n";
             txtNotes.Margin = new Thickness(0, TaskSectionGap, 0, 0);
             content.Add(tilePanel);
             content.Add(txtNotes, 1);
             return CreateTaskCard("Aufgabe bearbeiten", Ui.Rgb(210, 214, 220), content);
+        }
+
+        protected void AddAppointmentProposalInputs(CalendarDatePicker date, ComboBox period, Button add)
+        {
+            Grid inputs = Ui.Grid("*", "46*,54*,36");
+            date.Margin = new Thickness(0, 0, 6, 0);
+            period.Margin = new Thickness(0, 0, 6, 0);
+            inputs.Add(date);
+            inputs.Add(period, 0, 1);
+            inputs.Add(add, 0, 2);
+            Ui.AddTaskTile(tilePanel, inputs, 0, 2, columnSpan: 3);
         }
 
         protected Task<DialogResult> ShowOverContactHistoryAsync(Window form) =>
@@ -185,6 +198,7 @@ namespace TherapieTerminPlaner
 
         private void ShowCurrentTask()
         {
+            CurrentTaskChanging?.Invoke(this, EventArgs.Empty);
             bool hasRows = _rows.Count > 0;
             btnPrevious.IsEnabled = hasRows && _currentIndex > 0;
             btnNext.IsEnabled = hasRows && _currentIndex < _rows.Count - 1;
@@ -257,7 +271,7 @@ namespace TherapieTerminPlaner
 
         private void OnGuidedKeyDown(object? sender, KeyEventArgs e)
         {
-            if (!ContentPanel.IsEnabled || FocusManager?.GetFocusedElement() is TextBox ||
+            if (!ContentPanel.IsEnabled || FocusManager?.GetFocusedElement() is TextBox or ComboBox or CalendarDatePicker ||
                 _contactHistory?.IsKeyboardFocusWithin == true)
             {
                 return;
@@ -275,12 +289,13 @@ namespace TherapieTerminPlaner
             }
         }
 
-        protected void SelectAction(string action)
+        protected void SelectAction(string action) => SelectActions(action);
+
+        protected void SelectActions(params string[] actions)
         {
-            _selectedAction = action;
             foreach (Button button in _tileButtons)
             {
-                Ui.SetTileSelected(button, string.Equals(Ui.GetTileText(button), _selectedAction, StringComparison.OrdinalIgnoreCase));
+                Ui.SetTileSelected(button, actions.Contains(Ui.GetTileText(button), StringComparer.OrdinalIgnoreCase));
             }
         }
 

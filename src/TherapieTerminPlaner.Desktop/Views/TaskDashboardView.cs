@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 
 namespace TherapieTerminPlaner
 {
@@ -12,14 +14,18 @@ namespace TherapieTerminPlaner
         private readonly TextBlock _status = Ui.Text(wrap: false, ellipsis: true);
 
         public event EventHandler? TasksChanged;
+        internal event Func<PracticeTask, Task>? TaskOpened;
+
+        private readonly Button _clear = Ui.Button("Liste leeren", 110, 30);
 
         public TaskDashboardView()
         {
             Grid root = Ui.Grid("40,*,28");
             root.Margin = new Thickness(12);
             Button refresh = Ui.Button("Aktualisieren", 115, 30, (_, _) => LoadTasks());
-            Button clear = Ui.Button("Liste leeren", 110, 30, async (_, _) => await ClearTasksAsync());
-            root.Add(Ui.Row(8, refresh, clear));
+            _clear.IsVisible = false;
+            _clear.Click += async (_, _) => await ClearTasksAsync();
+            root.Add(Ui.Row(8, refresh, _clear));
 
             _grid.Columns.Add(new DataGridTemplateColumn
             {
@@ -51,11 +57,27 @@ namespace TherapieTerminPlaner
             _grid.Columns.Add(Ui.Column("Art", nameof(PracticeTask.AutomationText), 120));
             _grid.Columns.Add(Ui.Column("Beschreibung", nameof(PracticeTask.Description), 340));
             _grid.Columns.Add(Ui.Column("Status", nameof(PracticeTask.Status), 90));
+            _grid.DoubleTapped += async (_, args) =>
+            {
+                if (args.Source is Visual visual && visual.FindAncestorOfType<DataGridRow>(includeSelf: true) != null)
+                    await OpenSelectedTaskAsync();
+            };
+            _grid.KeyDown += async (_, args) =>
+            {
+                if (args.Key != Key.Enter) return;
+                args.Handled = true;
+                await OpenSelectedTaskAsync();
+            };
             root.Add(_grid, 1);
             root.Add(_status, 2);
             Content = root;
             LoadTasks();
         }
+
+        internal void ShowClearListButton(bool visible) => _clear.IsVisible = visible;
+
+        private Task OpenSelectedTaskAsync() =>
+            _grid.SelectedItem is PracticeTask task && TaskOpened is { } open ? open(task) : Task.CompletedTask;
 
         public void LoadTasks()
         {

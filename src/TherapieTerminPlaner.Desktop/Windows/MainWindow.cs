@@ -42,6 +42,7 @@ namespace TherapieTerminPlaner
 
         private readonly DispatcherTimer _mailPollTimer = new();
         private readonly DispatcherTimer _outboxTimer = new() { Interval = TimeSpan.FromSeconds(60) };
+        private readonly DispatcherTimer _callbackTimer = new() { Interval = TimeSpan.FromMinutes(1) };
         private readonly CancellationTokenSource _lifetime = new();
         private bool _automaticMailCheckRunning;
         private bool _closed;
@@ -57,26 +58,35 @@ namespace TherapieTerminPlaner
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             // --- Werkzeugleiste ---
-            Button rawData = ToolButton("Rohdaten", 105);
-            Button onlineSearch = ToolButton("Online-Suche", 120);
-            Button settings = ToolButton("Einstellungen", 120);
-            Button inboxButton = ToolButton("Posteingang", 115);
-            Button outboxButton = ToolButton("Postausgang", 115);
-            Button help = ToolButton("Hilfe", 83);
+            Button onlineSearch = ToolButton("Online-Suche");
+            Button settings = ToolButton("Einstellungen");
+            Button inboxButton = ToolButton("Posteingang");
+            Button outboxButton = ToolButton("Postausgang");
+            Button rawData = ToolButton("Rohdaten");
+            Button help = ToolButton("Hilfe");
+            Button feedback = ToolButton("Feedback & Kontakt");
+            Button updates = ToolButton("Nach Updates suchen");
+            Button versions = ToolButton("Version & Historie");
+            Button disclaimer = ToolButton("Disclaimer");
             ToolTip.SetTip(help, "Hilfe zum aktuellen Bereich öffnen (F1)");
-            _mailDebugButton = ToolButton("Mail-Debug", 115);
+            _mailDebugButton = ToolButton("Mail-Debug");
             _mailDebugButton.IsVisible = false;
 
             rawData.Click += (_, _) => OpenRawDataTab();
             onlineSearch.Click += async (_, _) => await OpenOnlineSearchAsync();
             settings.Click += (_, _) => OpenSettingsTab();
             help.Click += (_, _) => HelpNavigation.Open(this, CurrentHelpTopic);
+            feedback.Click += async (_, _) => await new FeedbackContactWindow().ShowDialog(this);
+            versions.Click += async (_, _) => await new VersionHistoryWindow().ShowDialog(this);
+            disclaimer.Click += async (_, _) => await new DisclaimerWindow().ShowDialog(this);
+            updates.Click += async (_, _) => await new UpdateWindow(CanRestartForUpdate).ShowDialog(this);
             _mailDebugButton.Click += (_, _) => ShowMailDebugWindow();
 
-            StackPanel toolbar = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            toolbar.Children.AddRange(new Control[] { rawData, onlineSearch, inboxButton, outboxButton, settings, help, _mailDebugButton });
+            WrapPanel toolbar = new() { Orientation = Orientation.Horizontal };
+            toolbar.Children.AddRange([onlineSearch, settings, inboxButton, outboxButton, rawData, help, feedback, updates, versions, _mailDebugButton, disclaimer]);
 
-            Button themeToggle = ToolButton(Ui.IsDark ? "☀" : "☾", 40);
+            Button themeToggle = ToolButton(Ui.IsDark ? "☀" : "☾");
+            themeToggle.MinWidth = 40;
             themeToggle.FontSize = 16;
             ToolTip.SetTip(themeToggle, "Zwischen hellem und dunklem Design wechseln");
             themeToggle.Click += (_, _) =>
@@ -111,6 +121,7 @@ namespace TherapieTerminPlaner
                 RefreshMailActions();
             };
             _taskDashboard.TasksChanged += (_, _) => RefreshTaskViews();
+            _taskDashboard.TaskOpened += _dashboard.OpenTaskAsync;
 
             _inbox = new MailInboxView(ImportPracticeRepliesAsync, PrepareInboxReplyAsync);
             _inboxPage = CreateTab("Posteingang", "Posteingang", _inbox, closable: true);
@@ -138,34 +149,28 @@ namespace TherapieTerminPlaner
             _calendar.TaskRequested += async task => await _dashboard.OpenTaskAsync(task);
             split.Add(_calendar, 2);
 
-            Grid root = Ui.Grid("*");
-            root.Margin = new Thickness(10);
-            root.Add(split);
+            Border toolbarBar = new()
+            {
+                Background = Ui.HeaderBarBrush, BorderBrush = Ui.BorderGray, BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(8, 3), Child = toolbar
+            };
+            Grid root = Ui.Grid("Auto,Auto,*");
+            root.Add(toolbarBar, 1);
+            root.Add(new Border { Padding = new Thickness(10), Child = split }, 2);
             Content = root;
             if (WindowChrome.UseCustomChrome)
             {
-                WindowChrome.Apply(this, toolbar, themeToggle);
+                WindowChrome.Apply(this, headerRight: themeToggle);
             }
             else
             {
-                // Linux: Systemtitelleiste bleibt, Werkzeugleiste steht oben im Fenster.
-                Grid header = Ui.Grid("Auto", "Auto,Auto,*,Auto");
+                // Linux verwendet die Systemtitelleiste.
+                Grid header = Ui.Grid("Auto", "Auto,*,Auto");
                 Image logo = new() { Source = WindowChrome.Logo, Width = 24, Height = 24, Margin = new Thickness(4, 0, 10, 0) };
                 header.Add(logo);
-                header.Add(Ui.Text("TherapieTerminPlaner", bold: true), 0, 1).Margin = new Thickness(0, 0, 16, 0);
-                header.Add(toolbar, 0, 2);
-                header.Add(themeToggle, 0, 3);
-                Border headerBar = new()
-                {
-                    Background = Ui.HeaderBarBrush, BorderBrush = Ui.BorderGray, BorderThickness = new Thickness(0, 0, 0, 1),
-                    Padding = new Thickness(8, 4), Child = header
-                };
-                root.Children.Clear();
-                Grid withHeader = Ui.Grid("Auto,*");
-                withHeader.Add(headerBar);
-                withHeader.Add(new Border { Padding = new Thickness(10), Child = split }, 1);
-                root.Margin = new Thickness(0);
-                root.Children.Add(withHeader);
+                header.Add(Ui.Text("TherapieTerminPlaner", bold: true), 0, 1);
+                header.Add(themeToggle, 0, 2);
+                root.Add(new Border { Background = Ui.HeaderBarBrush, Padding = new Thickness(8, 4), Child = header });
             }
 
             // --- Daten und Automatik ---
@@ -177,6 +182,10 @@ namespace TherapieTerminPlaner
 
             _mailPollTimer.Tick += async (_, _) => await CheckMailAutomaticallyAsync();
             _outboxTimer.Tick += async (_, _) => await SendQueuedMailsAutomaticallyAsync();
+            _callbackTimer.Tick += (_, _) =>
+            {
+                if (IsEnabled && !_workflow.IsResetting) _dashboard.RefreshExpiredCallbacks();
+            };
             Opened += async (_, _) =>
             {
                 FitToWorkArea();
@@ -184,6 +193,7 @@ namespace TherapieTerminPlaner
                 ShowMailDebugWindow();
                 ConfigureMailPolling();
                 _outboxTimer.Start();
+                _callbackTimer.Start();
                 _ = SendQueuedMailsAutomaticallyAsync();
                 if (LoadAppSettings().Workflow?.CheckMailOnStartup == true) await CheckMailAutomaticallyAsync();
             };
@@ -201,6 +211,7 @@ namespace TherapieTerminPlaner
             Closed += (_, _) =>
             {
                 _closed = true;
+                _callbackTimer.Stop();
                 _mailPollTimer.Stop();
                 _outboxTimer.Stop();
                 _lifetime.Cancel();
@@ -212,12 +223,13 @@ namespace TherapieTerminPlaner
         internal HelpTopic CurrentHelpTopic => (_workspace.SelectedItem as TabItem)?.Name switch
         {
             "Rohdaten" => HelpTopic.Practices,
-            "Posteingang" or "Postausgang" => HelpTopic.Mail,
+            "Posteingang" => HelpTopic.Inbox,
+            "Postausgang" => HelpTopic.Outbox,
             "Einstellungen" => ((_workspace.SelectedItem as TabItem)?.Content as SettingsView)?.CurrentHelpTopic ?? HelpTopic.MailSettings,
             _ => HelpTopic.Overview
         };
 
-        private static Button ToolButton(string text, double width)
+        private static Button ToolButton(string text)
         {
             Button button = new() { Content = text };
             button.Classes.Add("toolbar");
@@ -301,6 +313,7 @@ namespace TherapieTerminPlaner
                     _workflow.EnsureInitialTasksForAllPractices();
                     RefreshTaskViews();
                 };
+                view.MailQueued += RefreshMailActions;
                 return view;
             });
             RawDataView rawData = (RawDataView)page.Content!;
@@ -382,6 +395,7 @@ namespace TherapieTerminPlaner
             bool changed = enabled != MailDiagnostics.IsEnabled;
             MailDiagnostics.SetEnabled(enabled);
             _mailDebugButton.IsVisible = enabled;
+            _taskDashboard.ShowClearListButton(enabled);
             if (!enabled) _mailDebugWindow?.Close();
             else if (changed && openWindow) ShowMailDebugWindow();
         }
@@ -404,6 +418,11 @@ namespace TherapieTerminPlaner
         // ------------------------------------------------------------ Posteingang
 
         private static AppSettings LoadAppSettings() => new AppSettingsStore().Load();
+
+        private bool CanRestartForUpdate() =>
+            !_closed && !_automaticMailCheckRunning && !_workflow.IsResetting && !_workflow.IsSendingOutbox &&
+            _workflow.ReplyImportLock.CurrentCount > 0;
+
 
         private bool _closeDialogOpen;
 

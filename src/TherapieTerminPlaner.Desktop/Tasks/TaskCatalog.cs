@@ -39,6 +39,8 @@ namespace TherapieTerminPlaner
     {
         public static TaskWorkWindowBase Create(TaskSummaryDefinition definition, string? taskId = null)
         {
+            if (definition.Matches(PracticeTaskTypes.AwaitPracticeCall))
+                return new CallbackWaitingTaskWindow(definition.Title, definition.Color, taskId);
             string? waitingType = definition.TaskTypes.FirstOrDefault(PracticeTaskTypes.IsWaitingForPractice);
             if (waitingType != null) return new PracticeWaitingTaskWindow(definition.Title, definition.Color, waitingType, taskId);
             if (definition.Matches(PracticeTaskTypes.FirstContactMail)) return new FirstContactMailTaskWindow(taskId);

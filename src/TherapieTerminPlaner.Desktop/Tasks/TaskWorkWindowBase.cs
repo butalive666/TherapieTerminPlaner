@@ -21,6 +21,8 @@ namespace TherapieTerminPlaner
         private bool _preventClose;
 
         internal PracticeTask? RequestedTask { get; private set; }
+        private string? _initialHelpTaskType;
+        internal string? CurrentHelpTaskType { get; private set; }
 
         protected Panel ContentPanel { get; }
         protected TextBlock HeaderLabel { get; }
@@ -70,6 +72,9 @@ namespace TherapieTerminPlaner
         {
             List<PracticeTask> open = store.LoadOpenTasks();
             _openTasksByPractice = open.ToLookup(task => task.PracticeId, StringComparer.OrdinalIgnoreCase);
+            _initialHelpTaskType = _initialTaskId == null ? null : open.FirstOrDefault(task =>
+                string.Equals(task.Id, _initialTaskId, StringComparison.OrdinalIgnoreCase))?.Type;
+            CurrentHelpTaskType = _initialHelpTaskType;
             return _initialTaskId == null
                 ? open.Where(normallyVisible)
                 : open.Where(task => string.Equals(task.Id, _initialTaskId, StringComparison.OrdinalIgnoreCase));
@@ -103,6 +108,7 @@ namespace TherapieTerminPlaner
 
         protected void ShowPracticeTasks(PracticeTask? current, PracticeEntry? practice = null)
         {
+            CurrentHelpTaskType = current?.Type ?? _initialHelpTaskType;
             PracticeTask[] tasks = current != null ? GetOpenPracticeTasks(current.PracticeId).ToArray() : Array.Empty<PracticeTask>();
             _practiceTaskLinks?.ShowTasks(current, tasks);
             _documentsPractice = practice;
@@ -183,6 +189,22 @@ namespace TherapieTerminPlaner
             form.Position = new PixelPoint(left.X, Position.Y);
             _ = scaling;
             return await form.ShowDialog<DialogResult>(this);
+        }
+
+        private protected async Task<DocumentDeliveryDecision> ConfirmDeliveryAsync(DocumentDispatchPart part)
+        {
+            DialogResult decision = await Dialogs.ShowAsync(this,
+                $"Der letzte Versand von „{part.Subject}“ hat einen unklaren Status. Prüfe die Zustellung mit der folgenden Nachrichten-ID.\n\n" +
+                $"{part.MessageId}\n\nIst die Nachricht angekommen?\n\n" +
+                "Ja übernimmt sie als gesendet. Wähle Nein nur, wenn der Versand sicher fehlgeschlagen ist. " +
+                "Dieser Teil wird dann erneut gesendet. Abbrechen lässt den Status offen.",
+                "Zustellung prüfen", DialogIcon.Warning, DialogButtons.YesNoCancel);
+            return decision switch
+            {
+                DialogResult.Yes => DocumentDeliveryDecision.Delivered,
+                DialogResult.No => DocumentDeliveryDecision.Resend,
+                _ => DocumentDeliveryDecision.Cancel
+            };
         }
 
         protected async Task<string?> ConfirmTaskMailSendAsync(MailSettings settings, int count)
