@@ -48,6 +48,11 @@ namespace TherapieTerminPlaner
         public event Action<string>? LogAdded;
         public event Action<string>? StatusChanged;
 
+        /// <summary>Fortschritt für die Anzeige: Prozentwert (null = unbestimmt) und kurzer Text.</summary>
+        public event Action<double?, string>? ProgressChanged;
+
+        private void ReportProgress(double? percent, string text) => ProgressChanged?.Invoke(percent, text);
+
         public List<SearchResultCandidate> Candidates { get; private set; } = new();
         public IReadOnlyList<string> DebugMessages => _debugMessages;
         public int CollectedCount { get { lock (_candidateLock) return _candidates.Count; } }
@@ -190,9 +195,20 @@ namespace TherapieTerminPlaner
                 await RunAutomationAsync();
 
                 cancellationToken.ThrowIfCancellationRequested();
+                ReportProgress(null, "Warte auf Ergebnisdaten von 116117 …");
                 await WaitForFilteredDataResponsesAsync(cancellationToken);
 
+                if (CollectedCount == 0)
+                {
+                    // Liefert die Seite ihre Daten nicht (mehr) über die bekannte Schnittstelle,
+                    // werden die sichtbaren Trefferkarten ausgelesen.
+                    AppendLog("116117: Keine Datenantworten ausgewertet, lese die sichtbaren Treffer.");
+                    await CollectVisibleCandidatesAsync("sichtbare Seite");
+                    await CollectRemainingResultPagesAsync();
+                }
+
                 lock (_candidateLock) Candidates = _candidates.ToList();
+                ReportProgress(100, $"{Candidates.Count} Treffer");
                 AppendLog($"116117-Automatiklauf abgeschlossen: {Candidates.Count} Treffer.");
                 SetStatusText($"{Candidates.Count} 116117-Treffer automatisch übernommen.");
                 return Candidates;
@@ -922,6 +938,32 @@ namespace TherapieTerminPlaner
                 """;
         }
 
+        /// <summary>
+        /// Liest alle Trefferkarten der sichtbaren Seite. Zeilenumbrüche bleiben erhalten,
+        /// damit Name, Straße und Ort sauber getrennt werden können.
+        /// </summary>
+        private const string VisibleBlocksScript = """
+            (function() {
+                const visible = el => {
+                    const style = getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+                };
+                const looksLikeResult = text => text.length > 40 && text.length < 2500 &&
+                    (/\b\d{5}\b/.test(text) || /@/.test(text) || /tel|telefon/i.test(text));
+                const elements = Array.from(document.querySelectorAll('article, section, li, .card, [class*="result"], [class*="arzt"], [class*="praxis"]'))
+                    .filter(visible)
+                    .filter(el => looksLikeResult((el.innerText || '').trim()));
+                // Eine Trefferkarte enthält genau eine Postleitzahl. Listen und Seitenbereiche enthalten mehrere,
+                // Teilbereiche einer Karte liegen innerhalb der Karte. Deshalb zählt das äußerste Element mit einer PLZ.
+                const plzCount = text => (text.match(/\b\d{5}\s+\p{L}/gu) || []).length;
+                const single = elements.filter(el => plzCount(el.innerText || '') === 1);
+                const cards = single.filter(el => !single.some(other => other !== el && other.contains(el)));
+                const blocks = cards.map(el => (el.innerText || '').trim());
+                return Array.from(new Set(blocks)).join('\n\n---TREFFER---\n\n');
+            })();
+            """;
+
         public async Task ReadVisiblePageAsync()
         {
             if (IsBrowserUnavailable()) return;
@@ -937,134 +979,137 @@ namespace TherapieTerminPlaner
                     _sourceIds.Clear();
                 }
 
-                string script = """
-                    (function() {
-                        const visible = el => {
-                            const style = getComputedStyle(el);
-                            const rect = el.getBoundingClientRect();
-                            return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
-                        };
-
-                        const blocks = Array.from(document.querySelectorAll('article, section, li, .card, [class*="result"], [class*="arzt"], [class*="praxis"]'))
-                            .filter(visible)
-                            .map(el => (el.innerText || '').trim())
-                            .filter(text => text.length > 60 && text.length < 2500)
-                            .filter(text => /\b\d{5}\b/.test(text) || /@/.test(text) || /tel|telefon/i.test(text));
-
-                        return Array.from(new Set(blocks)).join('\n\n---TREFFER---\n\n');
-                    })();
-                    """;
-
-                string json = await ExecuteScriptAsync(script);
-                string pageText = DecodeJsonString(json);
-                List<SearchResultCandidate> extracted = ParseCandidatesFromVisibleText(pageText);
-
-                AppendPlainTextPreview("sichtbare Seite", extracted, pageText);
-
+                ReportProgress(null, "Sichtbare Treffer werden gelesen …");
+                await CollectVisibleCandidatesAsync("sichtbare Seite");
                 await CollectRemainingResultPagesAsync();
+                ReportProgress(null, "Warte auf Datenantworten …");
                 await WaitForDataResponsesToFinishAsync();
                 List<SearchResultCandidate> snapshot;
                 lock (_candidateLock) snapshot = _candidates.ToList();
-                AppendCandidatePreview("116117-Datenantworten", snapshot);
+                AppendCandidatePreview("116117 gesamt (Seite und Datenantworten)", snapshot);
                 SetStatusText($"{snapshot.Count} Treffer ausgelesen. Bitte Klartext prüfen und dann übernehmen.");
+                ReportProgress(100, $"{snapshot.Count} Treffer ausgelesen");
             }
             catch (Exception ex)
             {
                 AppendLog("Sichtbare Seite konnte nicht ausgelesen werden: " + ex.Message);
+                ReportProgress(0, "Auslesen fehlgeschlagen");
             }
         }
 
+        /// <summary>Liest die gerade sichtbaren Trefferkarten und fügt sie (ohne Dubletten) der Sammlung hinzu.</summary>
+        private async Task<int> CollectVisibleCandidatesAsync(string sourceDescription, bool preview = true)
+        {
+            string json = await ExecuteScriptAsync(VisibleBlocksScript);
+            string pageText = DecodeJsonString(json);
+            List<SearchResultCandidate> extracted = ParseCandidatesFromVisibleText(pageText);
+            if (preview) AppendPlainTextPreview(sourceDescription, extracted, pageText);
+            int before = CollectedCount;
+            await AddCandidatesSafeAsync(extracted, sourceDescription);
+            return CollectedCount - before;
+        }
+
+        /// <summary>Speichert die aktuelle 116117-Seite, damit sich die Auswertung nachvollziehen lässt.</summary>
+        public async Task<string?> SavePageAsync()
+        {
+            if (IsBrowserUnavailable() || _page == null) return null;
+            Directory.CreateDirectory(AppPaths.LogsFolderPath);
+            string file = Path.Combine(AppPaths.LogsFolderPath, $"116117-seite-{DateTime.Now:yyyyMMdd-HHmmss}.html");
+            await File.WriteAllTextAsync(file, await _page.ContentAsync());
+            AppendLog("116117-Seite gespeichert: " + file);
+            return file;
+        }
+
+        /// <summary>Script, das genau ein Bedienelement „weiter“ / „mehr laden“ anklickt.</summary>
+        private const string ClickNextPageScript = """
+            (async function() {
+                const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+                const normalize = value => (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+                function isVisible(el) {
+                    if (!el) return false;
+                    const style = getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+                }
+
+                function isDisabled(el) {
+                    return el.disabled ||
+                        el.getAttribute('aria-disabled') === 'true' ||
+                        /\b(disabled|inactive)\b/i.test(el.className || '');
+                }
+
+                function describe(el) {
+                    return normalize([
+                        el.innerText,
+                        el.getAttribute?.('aria-label'),
+                        el.getAttribute?.('title'),
+                        el.getAttribute?.('rel')
+                    ].filter(Boolean).join(' '));
+                }
+
+                function scoreNextControl(el) {
+                    const text = describe(el);
+                    if (text.length > 60) return 0;
+                    let score = 0;
+                    if (/^(weiter|nächste|naechste|next)$/.test(text)) score += 40;
+                    if (text.includes('weiter')) score += 22;
+                    if (text.includes('nächste') || text.includes('naechste') || text.includes('next')) score += 22;
+                    if (text.includes('mehr laden') || text.includes('mehr anzeigen') || text.includes('weitere')) score += 20;
+                    if (text.includes('seite')) score += 8;
+                    if (/[›»]/.test(text)) score += 14;
+                    if (text.includes('zurück') || text.includes('zurueck') || text.includes('previous') || text.includes('back')) score -= 40;
+                    if (text.includes('pdf') || text.includes('drucken') || text.includes('filter') || text.includes('suchen') ||
+                        text.includes('umkreis') || text.includes('anzeigen') && !text.includes('mehr')) score -= 25;
+                    return score;
+                }
+
+                const candidates = Array.from(document.querySelectorAll('button, a, [role="button"]'))
+                    .filter(isVisible)
+                    .filter(el => !isDisabled(el))
+                    .map(el => ({ el, text: describe(el), score: scoreNextControl(el) }))
+                    .filter(item => item.score >= 15)
+                    .sort((left, right) => right.score - left.score);
+                if (candidates.length === 0) return '';
+                const next = candidates[0];
+                next.el.scrollIntoView({ block: 'center', inline: 'nearest' });
+                await wait(200);
+                next.el.click();
+                await wait(1800);
+                return next.text || 'weiter';
+            })();
+            """;
+
+        /// <summary>
+        /// Blättert durch weitere Ergebnisseiten und liest nach jedem Klick die sichtbaren Treffer.
+        /// Bringen zwei Klicks hintereinander keine neuen Treffer, wird abgebrochen.
+        /// </summary>
         private async Task CollectRemainingResultPagesAsync()
         {
             if (IsBrowserUnavailable()) return;
 
+            const int maxPages = 25;
+            int clicked = 0;
+            int roundsWithoutNew = 0;
             try
             {
-                string script = """
-                    (async function() {
-                        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-                        const normalize = value => (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-                        const clickedTexts = [];
+                for (int page = 2; page <= maxPages; page++)
+                {
+                    ReportProgress(Math.Min(95, page * 100.0 / maxPages), $"Ergebnisseite {page} wird gelesen … ({CollectedCount} Treffer)");
+                    string? json = await ExecuteScriptWithTimeoutAsync(ClickNextPageScript, 15000);
+                    string label = json == null ? "" : DecodeJsonString(json);
+                    if (string.IsNullOrWhiteSpace(label)) break;
+                    clicked++;
 
-                        function isVisible(el) {
-                            if (!el) return false;
-                            const style = getComputedStyle(el);
-                            const rect = el.getBoundingClientRect();
-                            return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
-                        }
+                    int added = await CollectVisibleCandidatesAsync($"Ergebnisseite {page}", preview: false);
+                    AppendLog($"116117-Seitennavigation: „{label}“ angeklickt, {added} neue Treffer (gesamt {CollectedCount}).");
+                    roundsWithoutNew = added == 0 ? roundsWithoutNew + 1 : 0;
+                    if (roundsWithoutNew >= 2) break;
+                }
 
-                        function isDisabled(el) {
-                            return el.disabled ||
-                                el.getAttribute('aria-disabled') === 'true' ||
-                                /\b(disabled|inactive)\b/i.test(el.className || '');
-                        }
-
-                        function describe(el) {
-                            return normalize([
-                                el.innerText,
-                                el.textContent,
-                                el.getAttribute?.('aria-label'),
-                                el.getAttribute?.('title'),
-                                el.getAttribute?.('rel'),
-                                el.id,
-                                el.className
-                            ].filter(Boolean).join(' '));
-                        }
-
-                        function scoreNextControl(el) {
-                            const text = describe(el);
-                            let score = 0;
-
-                            if (/^(weiter|nächste|naechste|next)$/.test(text)) score += 40;
-                            if (text.includes('weiter')) score += 22;
-                            if (text.includes('nächste') || text.includes('naechste') || text.includes('next')) score += 22;
-                            if (text.includes('mehr laden') || text.includes('weitere')) score += 20;
-                            if (text.includes('seite')) score += 8;
-                            if (text.includes('pagination') || text.includes('paginierung')) score += 8;
-                            if (/[›»>]/.test(text)) score += 14;
-                            if (/^\d+$/.test(text)) score += 2;
-                            if (text.includes('zurück') || text.includes('zurueck') || text.includes('previous') || text.includes('back')) score -= 40;
-                            if (text.includes('pdf') || text.includes('drucken') || text.includes('filter') || text.includes('suchen')) score -= 25;
-
-                            return score;
-                        }
-
-                        function findNextControl() {
-                            const candidates = Array.from(document.querySelectorAll('button, a, [role="button"], [aria-label], .pagination *'))
-                                .filter(isVisible)
-                                .filter(el => !isDisabled(el))
-                                .map(el => ({ el, text: describe(el), score: scoreNextControl(el) }))
-                                .filter(item => item.score >= 15)
-                                .sort((left, right) => right.score - left.score);
-
-                            return candidates.length > 0 ? candidates[0] : null;
-                        }
-
-                        for (let page = 2; page <= 25; page++) {
-                            const next = findNextControl();
-                            if (!next) {
-                                return clickedTexts.length === 0
-                                    ? 'Keine weitere Ergebnisseite gefunden.'
-                                    : `${clickedTexts.length} weitere Ergebnisseite(n) angeklickt.`;
-                            }
-
-                            next.el.scrollIntoView({ block: 'center', inline: 'nearest' });
-                            await wait(200);
-                            next.el.click();
-                            clickedTexts.push(next.text || `Seite ${page}`);
-                            await wait(1800);
-                        }
-
-                        return `Maximalgrenze erreicht: ${clickedTexts.length} weitere Ergebnisseite(n) angeklickt.`;
-                    })();
-                    """;
-
-                string? json = await ExecuteScriptWithTimeoutAsync(script, 60000);
-                string message = json == null
-                    ? "Weitere Ergebnisseiten konnten nicht innerhalb der Zeit geprüft werden."
-                    : DecodeJsonString(json);
-
-                AppendLog("116117-Seitennavigation: " + message);
+                AppendLog(clicked == 0
+                    ? "116117-Seitennavigation: Keine weitere Ergebnisseite gefunden."
+                    : $"116117-Seitennavigation: {clicked} weitere Ergebnisseite(n) gelesen.");
             }
             catch (Exception ex)
             {
@@ -1576,8 +1621,8 @@ namespace TherapieTerminPlaner
                     continue;
                 }
 
-                Match distance = Regex.Match(text, @"(?<distance>\d+(?:,\d+)?)\s*km\s+entfernt", RegexOptions.IgnoreCase);
-                string textWithoutDistance = Regex.Replace(text, @"\b\d+(?:,\d+)?\s*km\s+entfernt\s*", " ", RegexOptions.IgnoreCase);
+                Match distance = Regex.Match(text, @"(?<distance>\d+(?:,\d+)?)\s*(?<unit>km|m)\s+entfernt", RegexOptions.IgnoreCase);
+                string textWithoutDistance = Regex.Replace(text, @"\b\d+(?:,\d+)?\s*(?:km|m)\s+entfernt\s*", " ", RegexOptions.IgnoreCase);
                 Match address = Regex.Match(textWithoutDistance, @"(?<street>[A-ZÄÖÜa-zäöüß0-9 .'\-]+?\s+\d+[a-zA-Z]?(?:\s*-\s*\d+)?)\s*,?\s*(?<plz>\d{5})\s+(?<ort>[A-ZÄÖÜa-zäöüß .'\-]+)");
                 Match email = Regex.Match(text, @"[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}", RegexOptions.IgnoreCase);
                 List<string> phones = FindPhones(text);
@@ -1617,6 +1662,7 @@ namespace TherapieTerminPlaner
                 candidate.MatchedKeywords.AddRange(FindMatchedTerms(text));
                 candidate.DistanceKm = ParseDistanceKm(distance);
                 CleanElevenSixteenCandidate(candidate);
+                ApplyLineStructure(candidate, block);
 
                 if (!string.IsNullOrWhiteSpace(candidate.Name))
                 {
@@ -1625,6 +1671,67 @@ namespace TherapieTerminPlaner
             }
 
             return candidates;
+        }
+
+        private static readonly Regex NameLineRegex = new(
+            @"^(?:(?:Herr|Frau)\b|(?:Prof|Dr|Dipl)\.|Praxis\b|Gemeinschaftspraxis\b|MVZ\b|Medizinisches\s+Versorgungszentrum|Zentrum\b)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex StreetWithCityRegex = new(
+            @"^(?<street>.+?\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)\s*,?\s+(?<plz>\d{5})\s+(?<ort>.+)$", RegexOptions.Compiled);
+        private static readonly Regex CityLineRegex = new(@"^(?<plz>\d{5})\s+(?<ort>\p{L}.*)$", RegexOptions.Compiled);
+        private static readonly Regex StreetLineRegex = new(@"^\p{L}.*\s\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?$", RegexOptions.Compiled);
+        private static readonly Regex DistanceSuffixRegex = new(@"\s*\d+(?:,\d+)?\s*(?:km|m)\s+entfernt\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// Nutzt die Zeilenstruktur einer Trefferkarte (Name, Straße, PLZ Ort in eigenen Zeilen),
+        /// um Name und Adresse zuverlässiger zu trennen als die einzeilige Auswertung.
+        /// </summary>
+        internal static void ApplyLineStructure(SearchResultCandidate candidate, string block)
+        {
+            List<string> lines = block.Replace("\r", "").Split('\n')
+                .Select(line => NormalizeWhitespace(line))
+                .Where(line => line.Length > 0)
+                .ToList();
+            if (lines.Count < 2) return;
+
+            string street = "", plz = "", ort = "";
+            int addressLine = -1;
+            for (int i = 0; i < lines.Count && addressLine < 0; i++)
+            {
+                Match combined = StreetWithCityRegex.Match(lines[i]);
+                Match cityOnly = CityLineRegex.Match(lines[i]);
+                if (cityOnly.Success)
+                {
+                    plz = cityOnly.Groups["plz"].Value;
+                    ort = cityOnly.Groups["ort"].Value;
+                    if (i > 0 && StreetLineRegex.IsMatch(lines[i - 1]))
+                    {
+                        street = lines[i - 1];
+                        addressLine = i - 1;
+                    }
+                    else addressLine = i;
+                }
+                else if (combined.Success && !NameLineRegex.IsMatch(lines[i]))
+                {
+                    street = combined.Groups["street"].Value.Trim(' ', ',');
+                    plz = combined.Groups["plz"].Value;
+                    ort = combined.Groups["ort"].Value;
+                    addressLine = i;
+                }
+            }
+
+            int limit = addressLine < 0 ? lines.Count : addressLine;
+            string name = lines.Take(limit).Select(line => DistanceSuffixRegex.Replace(line, ""))
+                .FirstOrDefault(line => NameLineRegex.IsMatch(line)) ?? "";
+            if (name.Length == 0) return;
+
+            candidate.Name = NormalizeWhitespace(DistanceSuffixRegex.Replace(name, ""));
+            if (street.Length > 0) candidate.Strasse = street;
+            if (plz.Length > 0)
+            {
+                candidate.PLZ = plz;
+                candidate.Ort = Regex.Replace(ort, @"\s+\d+(?:,\d+)?\s*(?:km|m)\s+entfernt.*$", "", RegexOptions.IgnoreCase).Trim(' ', ',');
+            }
         }
 
         private static string NormalizeVisibleResultText(string value)
@@ -2159,9 +2266,10 @@ namespace TherapieTerminPlaner
             }
 
             string value = distanceMatch.Groups["distance"].Value.Replace(',', '.');
-            return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double distance)
-                ? distance
-                : null;
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double distance)) return null;
+            return distanceMatch.Groups["unit"].Success && distanceMatch.Groups["unit"].Value.Equals("m", StringComparison.OrdinalIgnoreCase)
+                ? Math.Round(distance / 1000.0, 2)
+                : distance;
         }
 
         private void AddCandidates(IEnumerable<SearchResultCandidate> candidates, string sourceDescription)

@@ -335,6 +335,7 @@ namespace TherapieTerminPlaner
             bool showDebugWindow = _settings.OnlineSearch.ShowDebugPanel;
 
             _debugWindow = new ElevenSixteenBrowserSearchWindow(request, showBrowser: showDebugWindow, allowManualControls: debugMode);
+            _debugWindow.Session.ProgressChanged += (_, text) => Dispatcher.UIThread.Post(() => _progressWindow?.SetStatus("116117: " + text));
             if (showDebugWindow)
             {
                 _debugWindow.WindowStartupLocation = WindowStartupLocation.Manual;

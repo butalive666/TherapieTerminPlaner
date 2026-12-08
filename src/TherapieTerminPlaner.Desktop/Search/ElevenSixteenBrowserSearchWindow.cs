@@ -21,6 +21,9 @@ namespace TherapieTerminPlaner
         };
         private readonly Button _autoFill = new() { Content = "Automatik starten", HorizontalAlignment = HorizontalAlignment.Stretch };
         private readonly Button _readPage = new() { Content = "Treffer aus Seite lesen", HorizontalAlignment = HorizontalAlignment.Stretch };
+        private readonly Button _savePage = new() { Content = "Seite zur Analyse speichern", HorizontalAlignment = HorizontalAlignment.Stretch };
+        private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 100, Height = 8, IsIndeterminate = false };
+        private readonly TextBlock _progressText = Ui.Text("Bereit", foreground: Ui.GrayText, wrap: false, ellipsis: true);
         private readonly Button _useResults = new() { Content = "Treffer übernehmen", Width = 170, IsEnabled = false };
         private TaskCompletionSource<DialogResult> _completion = new();
         private bool _busy;
@@ -45,6 +48,12 @@ namespace TherapieTerminPlaner
                 _log.CaretIndex = _log.Text.Length;
             });
             _session.StatusChanged += _ => Dispatcher.UIThread.Post(() => _useResults.IsEnabled = _session.CollectedCount > 0 && allowManualControls);
+            _session.ProgressChanged += (percent, text) => Dispatcher.UIThread.Post(() => SetProgress(percent, text));
+            _savePage.Click += async (_, _) =>
+            {
+                string? file = await _session.SavePageAsync();
+                if (file != null) Dialogs.OpenWithSystem(Path.GetDirectoryName(file)!);
+            };
 
             _autoFill.Click += async (_, _) => await RunGuardedAsync(_session.RunAutomationAsync);
             _readPage.Click += async (_, _) => await RunGuardedAsync(_session.ReadVisiblePageAsync);
@@ -54,10 +63,11 @@ namespace TherapieTerminPlaner
                 _completion.TrySetResult(candidates.Count > 0 ? DialogResult.Ok : DialogResult.Cancel);
             };
 
-            Grid actions = Ui.Grid("24,*", "48*,52*");
+            Grid actions = Ui.Grid("24,Auto,Auto", "48*,52*");
             actions.Add(Ui.Text("116117-Suche", bold: true), 0, 0, columnSpan: 2);
             actions.Add(_autoFill, 1, 0).Margin = new Thickness(0, 4, 6, 0);
             actions.Add(_readPage, 1, 1).Margin = new Thickness(0, 4, 0, 0);
+            actions.Add(_savePage, 2, 1).Margin = new Thickness(0, 6, 0, 0);
 
             StackPanel take = new() { Spacing = 4, Margin = new Thickness(0, 8, 0, 0) };
             take.Children.Add(Ui.Text("Übernahme", bold: true));
@@ -77,12 +87,17 @@ namespace TherapieTerminPlaner
                 Close();
             };
 
-            Grid root = Ui.Grid("Auto,*,54");
+            StackPanel progressPanel = new() { Spacing = 4, Margin = new Thickness(0, 10, 0, 0) };
+            progressPanel.Children.Add(_progress);
+            progressPanel.Children.Add(_progressText);
+
+            Grid root = Ui.Grid("Auto,Auto,*,54");
             root.Margin = new Thickness(10);
             root.Add(top);
-            root.Add(_log, 1).Margin = new Thickness(0, 10, 0, 0);
+            root.Add(progressPanel, 1);
+            root.Add(_log, 2).Margin = new Thickness(0, 10, 0, 0);
             cancel.Margin = new Thickness(0, 8, 0, 0);
-            root.Add(cancel, 2);
+            root.Add(cancel, 3);
             Content = root;
 
             Opened += async (_, _) =>
@@ -125,11 +140,19 @@ namespace TherapieTerminPlaner
             }
         }
 
+        private void SetProgress(double? percent, string text)
+        {
+            _progress.IsIndeterminate = percent == null;
+            if (percent != null) _progress.Value = percent.Value;
+            _progressText.Text = text;
+        }
+
         private async Task RunGuardedAsync(Func<Task> action)
         {
             if (_busy) return;
             _busy = true;
             SetButtonsEnabled(false);
+            SetProgress(null, "Läuft …");
             try
             {
                 await action();
@@ -140,6 +163,7 @@ namespace TherapieTerminPlaner
             }
             finally
             {
+                if (_progress.IsIndeterminate) SetProgress(100, "Fertig");
                 _busy = false;
                 SetButtonsEnabled(_allowManualControls);
                 _useResults.IsEnabled = _allowManualControls && _session.CollectedCount > 0;
@@ -150,6 +174,7 @@ namespace TherapieTerminPlaner
         {
             _autoFill.IsEnabled = enabled && _allowManualControls;
             _readPage.IsEnabled = enabled && _allowManualControls;
+            _savePage.IsEnabled = enabled && _allowManualControls;
         }
     }
 }

@@ -76,7 +76,9 @@ namespace TherapieTerminPlaner
               while ((node = walker.nextNode())) {
                 if (!/\b\d{5}\s+[A-ZÄÖÜ]/.test(node.textContent || '')) continue;
                 const el = node.parentElement;
-                if (!el || excluded(el) || !visible(el)) continue;
+                // Sichtbarkeit wird erst für die ganze Karte geprüft: Adressen stehen oft in Elementen mit
+                // display:contents oder in eingeklappten Bereichen, die selbst keine Fläche haben.
+                if (!el || excluded(el)) continue;
                 hits.push(el);
               }
               // Von jedem Treffer aus nach oben bis zum größten Element mit genau einer PLZ = Trefferkarte.
@@ -87,7 +89,7 @@ namespace TherapieTerminPlaner
                        countPlz(card.parentElement.innerText) === 1 && (card.parentElement.innerText || '').length < 2500) {
                   card = card.parentElement;
                 }
-                if (!cards.includes(card)) cards.push(card);
+                if (!cards.includes(card) && visible(card)) cards.push(card);
               }
               return cards.slice(0, 300).map(card => {
                 const links = Array.from(card.querySelectorAll('a[href]')).map(a => a.href);
@@ -249,7 +251,8 @@ namespace TherapieTerminPlaner
             if (_page == null || _page.IsClosed) return;
             Directory.CreateDirectory(AppPaths.LogsFolderPath);
             string file = Path.Combine(AppPaths.LogsFolderPath, $"kv-seite-{DateTime.Now:yyyyMMdd-HHmmss}.html");
-            await File.WriteAllTextAsync(file, await _page.ContentAsync());
+            IPage page = _page.Context.Pages.LastOrDefault(p => !p.IsClosed) ?? _page;
+            await File.WriteAllTextAsync(file, await page.ContentAsync());
             _status.Text = "Seite gespeichert: " + file;
             Dialogs.OpenWithSystem(AppPaths.LogsFolderPath);
         }
@@ -257,7 +260,30 @@ namespace TherapieTerminPlaner
         private async Task ReadPageAsync()
         {
             if (_page == null || _page.IsClosed) return;
-            JsonElement blocks = await _page.EvaluateAsync<JsonElement>(ExtractScript);
+            // Manche KV-Seiten öffnen die Trefferliste in einem neuen Tab oder einem eingebetteten Rahmen.
+            // Deshalb werden alle offenen Tabs und Rahmen geprüft und der mit den meisten Treffern genommen.
+            JsonElement blocks = default;
+            int best = -1;
+            foreach (IPage page in _page.Context.Pages.Where(p => !p.IsClosed))
+            {
+                foreach (IFrame frame in page.Frames)
+                {
+                    try
+                    {
+                        JsonElement found = await frame.EvaluateAsync<JsonElement>(ExtractScript);
+                        if (found.ValueKind == JsonValueKind.Array && found.GetArrayLength() > best)
+                        {
+                            best = found.GetArrayLength();
+                            blocks = found;
+                        }
+                    }
+                    catch (PlaywrightException)
+                    {
+                        // Rahmen anderer Herkunft oder gerade geschlossene Seiten überspringen.
+                    }
+                }
+            }
+            if (best < 0) return;
             int added = 0;
             foreach (JsonElement block in blocks.EnumerateArray())
             {
