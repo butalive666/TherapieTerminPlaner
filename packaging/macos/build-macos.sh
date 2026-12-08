@@ -11,7 +11,7 @@ for RID in ${@:-osx-arm64 osx-x64}; do
   rm -rf "$WORK"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
   publish "$RID" "$APP/Contents/MacOS"
-  cp "$ROOT/src/TherapieTerminPlaner.Desktop/Assets/app.icns" "$APP/Contents/Resources/$APP_NAME.icns"
+  cp "$ROOT/src/TherapiePlanner.Desktop/Assets/app.icns" "$APP/Contents/Resources/$APP_NAME.icns"
   sed -e "s/@VERSION@/$VERSION/g" -e "s/@APP_ID@/$APP_ID/g" -e "s/@APP_NAME@/$APP_NAME/g" -e "s/@DISPLAY_NAME@/$DISPLAY_NAME/g" \
     "$ROOT/packaging/macos/Info.plist" > "$APP/Contents/Info.plist"
   chmod +x "$APP/Contents/MacOS/$APP_NAME"

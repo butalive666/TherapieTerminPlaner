@@ -3,7 +3,7 @@
 # Aufruf: ./packaging/linux/build-linux.sh
 source "$(dirname "$0")/../common.sh"
 RID=linux-x64
-PKG=therapieterminplaner
+PKG=therapieplanner
 WORK="$ROOT/build/linux"
 rm -rf "$WORK"; mkdir -p "$WORK"
 
@@ -11,8 +11,8 @@ APPDIR_FILES="$WORK/files"
 publish "$RID" "$APPDIR_FILES"
 chmod +x "$APPDIR_FILES/$APP_NAME"
 find "$APPDIR_FILES/.playwright" -type f -path "*/node/*/node" -exec chmod +x {} \; 2>/dev/null || true
-ICON="$ROOT/src/TherapieTerminPlaner.Desktop/Assets/icon-256.png"
-DESKTOP="$ROOT/packaging/linux/therapieterminplaner.desktop"
+ICON="$ROOT/src/TherapiePlanner.Desktop/Assets/icon-256.png"
+DESKTOP="$ROOT/packaging/linux/therapieplanner.desktop"
 
 # --- .tar.gz ---
 TAR_DIR="$WORK/$APP_NAME-$VERSION"
@@ -36,6 +36,9 @@ Architecture: amd64
 Installed-Size: $SIZE
 Depends: libc6, libfontconfig1, libice6, libsm6, libx11-6, libxext6, libxrandr2, libxi6, libxcursor1
 Recommends: libsecret-tools, xdg-utils
+Replaces: therapieterminplaner
+Conflicts: therapieterminplaner
+Provides: therapieterminplaner
 Maintainer: Therapie Planner <noreply@example.invalid>
 Description: Therapieplätze finden und Termine planen
  Plattformunabhängige Desktop-App zur Organisation der Therapieplatzsuche:
@@ -52,7 +55,7 @@ cp "$ICON" "$APPDIR/$PKG.png"
 cat > "$APPDIR/AppRun" <<'APPRUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/usr/bin/TherapieTerminPlaner" "$@"
+exec "$HERE/usr/bin/TherapiePlanner" "$@"
 APPRUN
 chmod +x "$APPDIR/AppRun"
 TOOL="${APPIMAGETOOL:-$WORK/appimagetool}"

@@ -1,5 +1,22 @@
 # Versionshistorie
 
+## 2.0.4 (8. Dezember 2026)
+
+**KV-Register**
+- Das Auslesen der Trefferliste funktioniert jetzt auch, wenn die Liste gerade ausgeblendet ist (z. B. Kartenansicht im schmalen Fenster) oder in einem eingebetteten Bereich (Shadow DOM) steht. Dafür gibt es zwei Rückfallstufen: typische Listeneinträge und der reine Textinhalt.
+- Jeder Lesevorgang schreibt eine Kurzdiagnose nach `Logs/kv-lesen.log` (gefundene PLZ, Fundstellen, Karten, verwendete Stufe je Seite und Rahmen).
+- Die Statusmeldung unterscheidet jetzt „keine Treffer erkannt“ von „alle Treffer schon übernommen“.
+
+**Umbenennung in TherapiePlanner**
+- Projekt, Ordner, Projektdateien, Namespaces, Programmdatei (`TherapiePlanner.exe`), Datenordner und alle Paketnamen heißen jetzt **TherapiePlanner** (Linux-Paket `therapieplanner`).
+- Der bisherige Datenordner `TherapieTerminPlaner` wird beim ersten Start automatisch übernommen, die Datenbank heißt jetzt `therapie-planner.db`. Gespeicherte Passwörter bleiben lesbar (Schlüsselbund-Eintrag wird übernommen).
+- Der Windows-Installer entfernt die alte `TherapieTerminPlaner.exe`, das Linux-Paket ersetzt das alte Paket `therapieterminplaner`.
+- Releases enthalten zusätzlich Kopien unter den alten Dateinamen, damit Versionen bis 2.0.3 das Update finden.
+
+**Build**
+- Die GitHub Action baut jetzt bei jedem Push auf den Branch `dev`.
+- `.gitignore` ignoriert den Ordner `.github/` sowie lokale Runner-Ordner (`actions-runner/`, `_work/`).
+
 ## 2.0.3 (8. Dezember 2026)
 
 **Neuer Name und Bedienung**

@@ -1,4 +1,4 @@
-# Therapie Planner (ehemals TherapieTerminPlaner) – plattformunabhängige Version
+# TherapiePlanner – plattformunabhängige Version
 
 Dies ist eine Neuumsetzung des Windows-Programms **TherapieTerminPlaner** (WinForms) mit
 **Avalonia UI** auf **.NET 8**. Sie läuft unter **Windows, macOS (Intel und Apple Silicon) und Linux**.
@@ -7,11 +7,11 @@ Das Original-Projekt wurde dabei nicht verändert.
 ## Aufbau
 
 ```
-TherapieTerminPlaner.CrossPlatform.sln
+TherapiePlanner.sln
 src/
-  TherapieTerminPlaner.Core/      Plattformneutrale Logik: Modelle, SQLite-Datenbank, Mail (MailKit),
+  TherapiePlanner.Core/      Plattformneutrale Logik: Modelle, SQLite-Datenbank, Mail (MailKit),
                                   Regeln, Workflows, Online-Suche, Geocoding, Kalenderexport
-  TherapieTerminPlaner.Desktop/   Avalonia-Oberfläche: Hauptfenster, Einstellungen, Hilfe (F1),
+  TherapiePlanner.Desktop/   Avalonia-Oberfläche: Hauptfenster, Einstellungen, Hilfe (F1),
                                   alle Aufgabenfenster, Online-Suche mit Karte und 116117-Assistent
 publish.sh / publish.ps1          Erstellen der fertigen Programmpakete
 ```
@@ -27,7 +27,7 @@ publish.sh / publish.ps1          Erstellen der fertigen Programmpakete
 ## Starten (Entwicklung)
 
 ```bash
-dotnet run --project src/TherapieTerminPlaner.Desktop
+dotnet run --project src/TherapiePlanner.Desktop
 ```
 
 ## Fertige Programmpakete erstellen
@@ -38,7 +38,7 @@ dotnet run --project src/TherapieTerminPlaner.Desktop
 ```
 Unter Windows: Doppelklick auf `publish.cmd` (oder `powershell -ExecutionPolicy Bypass -File .\publish.ps1`). Die Pakete liegen danach in `publish/<plattform>/`
 (eigenständig, auf dem Zielrechner muss kein .NET installiert sein). Bitte immer den ganzen Ordner
-weitergeben, nicht nur die `TherapieTerminPlaner.exe` – im Unterordner `.playwright` liegt der Browser-Treiber
+weitergeben, nicht nur die `TherapiePlanner.exe` – im Unterordner `.playwright` liegt der Browser-Treiber
 für die 116117-Suche.
 
 ### Installationspakete (.exe-Installer, .dmg, .deb, AppImage)
@@ -58,7 +58,7 @@ Alle Pakete auf einmal erzeugt die GitHub Action (siehe unten).
 
 ### Automatisches Release über GitHub Actions
 
-`.github/workflows/release.yml` baut nach jedem Push auf die Branches `2.0.0` oder `2.0.2` alle Pakete auf echten
+`.github/workflows/release.yml` baut nach jedem Push auf den Branch `dev` alle Pakete auf echten
 Windows-, macOS- und Linux-Rechnern von GitHub und veröffentlicht sie als neues Release. Die Version in der Desktop-Projektdatei
 gilt für die Anwendung, die Paketnamen und den Tag. Erhöhe sie vor dem Release-Push. Der Workflow meldet bereits verwendete Tags vor dem Paketbau.
 Reine Änderungen an `.md`-Dateien lösen keinen Build aus. Starte den Workflow bei Bedarf über Actions → „Build und Release“ → „Run workflow“.
@@ -81,17 +81,18 @@ GitHub Actions hinterlegt das Release-Repository im Build. Für lokale Builds ka
 
 ## Daten und Kompatibilität
 
-Die Daten liegen wie beim Original im Benutzerordner unter `TherapieTerminPlaner`:
+Die Daten liegen im Benutzerordner unter `TherapiePlanner`:
 
 | System  | Ordner |
 |---------|--------|
-| Windows | `%APPDATA%\TherapieTerminPlaner` (identisch zum Original) |
-| macOS   | `~/Library/Application Support/TherapieTerminPlaner` |
-| Linux   | `~/.config/TherapieTerminPlaner` (bzw. `$XDG_CONFIG_HOME`) |
+| Windows | `%APPDATA%\TherapiePlanner`  |
+| macOS   | `~/Library/Application Support/TherapiePlanner` |
+| Linux   | `~/.config/TherapiePlanner` (bzw. `$XDG_CONFIG_HOME`) |
 
-Datenbank (`Data/therapie-termin-planer.db`), `settings.json`, Mailverläufe, Regeln, Vorlagen und
-Praxisordner haben dasselbe Format wie im Original. Unter Windows kann die neue Version also direkt
-mit den vorhandenen Daten weiterarbeiten. Für macOS/Linux kann der Ordner einfach kopiert werden;
+Datenbank (`Data/therapie-planner.db`), `settings.json`, Mailverläufe, Regeln, Vorlagen und
+Praxisordner haben dasselbe Format wie im Original. Beim ersten Start übernimmt die App einen vorhandenen
+Ordner `TherapieTerminPlaner` (Original und Versionen bis 2.0.3) automatisch: Er wird in `TherapiePlanner`
+umbenannt, die Datenbank in `therapie-planner.db`. Gespeicherte Passwörter bleiben lesbar. Für macOS/Linux kann der Ordner einfach kopiert werden;
 nur das Mail-Passwort muss dort einmal neu eingegeben werden.
 
 **Passwort:** Unter Windows wird es wie bisher per DPAPI geschützt. Unter macOS/Linux wird es mit

@@ -1,5 +1,5 @@
 # =====================================================================
-# TherapieTerminPlaner – .gitignore
+# TherapiePlanner – .gitignore
 # =====================================================================
 
 # ---------------------------------------------------------------------
@@ -54,6 +54,19 @@ BenchmarkDotNet.Artifacts/
 playwright-report/
 test-results/
 ms-playwright/
+
+# ---------------------------------------------------------------------
+# GitHub Actions
+# Der Ordner wird ignoriert, damit lokale Änderungen an den Workflows nicht versehentlich
+# mitkommen. Bereits versionierte Dateien (release.yml, dependabot.yml) bleiben trotzdem im
+# Repository; neue Dateien dort mit "git add -f" hinzufügen.
+# ---------------------------------------------------------------------
+.github/
+# Lokale Runner bzw. "act" (GitHub Actions lokal ausführen)
+actions-runner/
+_work/
+.actrc
+.secrets
 
 # ---------------------------------------------------------------------
 # Visual Studio / Rider / VS Code / weitere Editoren

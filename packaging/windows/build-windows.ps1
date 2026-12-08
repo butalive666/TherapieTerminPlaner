@@ -2,8 +2,8 @@
 # Aufruf: powershell -ExecutionPolicy Bypass -File packaging\windows\build-windows.ps1
 $ErrorActionPreference = "Stop"
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
-$Project = Join-Path $Root "src\TherapieTerminPlaner.Desktop\TherapieTerminPlaner.Desktop.csproj"
-$AppName = "TherapieTerminPlaner"
+$Project = Join-Path $Root "src\TherapiePlanner.Desktop\TherapiePlanner.Desktop.csproj"
+$AppName = "TherapiePlanner"
 $Version = if ($env:VERSION) { $env:VERSION } else { ([xml](Get-Content $Project)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1 }
 $Dist = Join-Path $Root "dist"
 $Work = Join-Path $Root "build\windows"

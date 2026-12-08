@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 $PublishRoot = Join-Path $PSScriptRoot "publish"
 $DistRoot = Join-Path $PSScriptRoot "dist"
 New-Item -ItemType Directory -Force -Path $PublishRoot, $DistRoot | Out-Null
-Set-Location (Join-Path $PSScriptRoot "src\TherapieTerminPlaner.Desktop")
+Set-Location (Join-Path $PSScriptRoot "src\TherapiePlanner.Desktop")
 $rids = if ($args.Count -gt 0) { $args } else { @("win-x64", "osx-x64", "osx-arm64", "linux-x64") }
 foreach ($rid in $rids) {
     $target = Join-Path $PublishRoot $rid

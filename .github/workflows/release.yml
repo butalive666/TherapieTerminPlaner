@@ -1,13 +1,11 @@
-# Baut nach jedem Push auf die Branches 2.0.3 und 2.0.2 die Pakete für Windows, macOS und Linux
+# Baut nach jedem Push auf den Branch dev die Pakete für Windows, macOS und Linux
 # und veröffentlicht sie als GitHub-Release. Weitere Branches können unter "branches" ergänzt werden.
 name: Build und Release
 
 on:
   push:
     branches:
-      - "2.0.3"
-      - "2.0.2"
-      - "2.0.0"
+      - dev
     paths-ignore:
       - "**.md"
   workflow_dispatch:
@@ -35,7 +33,7 @@ jobs:
       - id: v
         name: Version aus der Desktop-Projektdatei prüfen
         run: |
-          version=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\.[0-9]*\)</Version>.*:\1:p' src/TherapieTerminPlaner.Desktop/TherapieTerminPlaner.Desktop.csproj)
+          version=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\.[0-9]*\)</Version>.*:\1:p' src/TherapiePlanner.Desktop/TherapiePlanner.Desktop.csproj)
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Die Desktop-Projektdatei braucht eine eindeutige Version wie 2.0.2."
             exit 1
@@ -119,13 +117,13 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           packages=(
-            "TherapieTerminPlaner-$VERSION-Windows-x64-Setup.exe"
-            "TherapieTerminPlaner-$VERSION-Windows-x64-portable.zip"
-            "TherapieTerminPlaner-$VERSION-macOS-AppleSilicon.dmg"
-            "TherapieTerminPlaner-$VERSION-macOS-Intel.dmg"
-            "therapieterminplaner_${VERSION}_amd64.deb"
-            "TherapieTerminPlaner-$VERSION-x86_64.AppImage"
-            "TherapieTerminPlaner-$VERSION-Linux-x64.tar.gz"
+            "TherapiePlanner-$VERSION-Windows-x64-Setup.exe"
+            "TherapiePlanner-$VERSION-Windows-x64-portable.zip"
+            "TherapiePlanner-$VERSION-macOS-AppleSilicon.dmg"
+            "TherapiePlanner-$VERSION-macOS-Intel.dmg"
+            "therapieplanner_${VERSION}_amd64.deb"
+            "TherapiePlanner-$VERSION-x86_64.AppImage"
+            "TherapiePlanner-$VERSION-Linux-x64.tar.gz"
           )
           for package in "${packages[@]}"; do
             if [[ ! -s "dist/$package" ]]; then
@@ -133,6 +131,17 @@ jobs:
               exit 1
             fi
           done
+
+          # Versionen bis 2.0.3 hießen TherapieTerminPlaner und suchen die Pakete unter dem alten Namen.
+          # Kopien unter diesem Namen sorgen dafür, dass auch sie das Update finden.
+          legacy=()
+          for package in "${packages[@]}"; do
+            old="${package/TherapiePlanner/TherapieTerminPlaner}"
+            old="${old/therapieplanner_/therapieterminplaner_}"
+            cp "dist/$package" "dist/$old"
+            legacy+=("$old")
+          done
+          packages+=("${legacy[@]}")
 
           awk -v heading="## $VERSION" '
             $0 == heading { in_version = 1; next }
@@ -149,5 +158,5 @@ jobs:
           gh release create "v$VERSION" "${packages[@]/#/dist/}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "TherapieTerminPlaner $VERSION" \
+            --title "TherapiePlanner $VERSION" \
             --notes-file notes.md

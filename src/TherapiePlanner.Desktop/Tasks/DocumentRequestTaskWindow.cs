@@ -1,0 +1,261 @@
+using System.Text.Json;
+using Avalonia.Controls;
+
+namespace TherapiePlanner
+{
+    internal sealed class DocumentRequestTaskWindow : GuidedTaskWindowBase
+    {
+        private const string FilesAction = "Unterlagen zusammenstellen";
+        private const string MailAction = "Per Mail senden";
+        private const string PostAction = "Per Post senden";
+        private const string ResetAction = "Zurücksetzen";
+        private const string SendAction = "Senden";
+        private const int DefaultReminderDays = 2;
+        private readonly AppSettingsStore _settings = new();
+        private readonly PracticeTaskStore _tasks = new();
+        private readonly MailHistoryStore _history = new();
+        private readonly Dictionary<string, DocumentDraft> _drafts = new(StringComparer.OrdinalIgnoreCase);
+        private bool _busy;
+
+        public DocumentRequestTaskWindow(string? initialTaskId = null)
+            : base("Unterlagen senden", TaskCatalog.DocumentsColor, new[] { PracticeTaskTypes.SendDocuments },
+                new[] { FilesAction, MailAction, PostAction, ResetAction, "", "", "", SendAction },
+                showContactHistory: true, initialTaskId: initialTaskId, taskCardHeightPercent: 27, showTaskMetadata: false)
+        {
+            foreach (Button button in ActionButtons)
+            {
+                button.Click += async (_, _) => await HandleActionAsync(button);
+            }
+            CurrentTaskChanged += (_, _) => ShowDraft();
+            Closing += (_, e) => { if (_busy) e.Cancel = true; };
+            ShowDraft();
+        }
+
+        private static string ButtonText(Button button) => Ui.GetTileText(button);
+
+        private async Task HandleActionAsync(Button button)
+        {
+            if (_busy || CurrentTask is not { } task || !CanWorkOnTask(task)) return;
+            try
+            {
+                DocumentDraft draft = GetDraft(task);
+                switch (ButtonText(button))
+                {
+                    case FilesAction: await ChooseFilesAsync(draft); break;
+                    case MailAction: await PrepareMailAsync(task, draft); break;
+                    case PostAction: await PreparePostAsync(task, draft); break;
+                    case ResetAction: ResetDraft(task, draft); break;
+                    case SendAction: await SendAsync(task, draft, button); break;
+                }
+            }
+            catch (Exception error)
+            {
+                await Dialogs.ShowAsync(this, error.Message, "Unterlagenversand", DialogIcon.Warning);
+            }
+            finally
+            {
+                ShowDraft();
+            }
+        }
+
+        private async Task ChooseFilesAsync(DocumentDraft draft)
+        {
+            DocumentSelectionWindow form = DocumentSelectionWindow.ForComposition(TaskCatalog.DocumentsColor, draft.Files, _settings.Load());
+            if (await ShowOverContactHistoryAsync(form) == DialogResult.Ok && !draft.Files.SequenceEqual(form.Files))
+            {
+                draft.Files = form.Files.ToList();
+                draft.Plan = null;
+            }
+        }
+
+        private async Task PrepareMailAsync(PracticeTask task, DocumentDraft draft)
+        {
+            PracticeEntry practice = RequirePractice();
+            MailSettings settings = _settings.Load().Mail;
+            MailHistoryEntry? source = _history.FindIncomingForTask(task, practice);
+            try
+            {
+                SetBusy(true);
+                draft.Plan = await Task.Run(() => DocumentDispatchMail.PrepareReply(settings, task, practice, source, draft.Files));
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private async Task PreparePostAsync(PracticeTask task, DocumentDraft draft)
+        {
+            PracticeEntry practice = RequirePractice();
+            string address = $"{practice.Name}\r\n{practice.Strasse}\r\n{(practice.PLZ + " " + practice.Ort).Trim()}".Trim();
+            if (string.IsNullOrWhiteSpace(practice.Strasse) || string.IsNullOrWhiteSpace(practice.PLZ) ||
+                string.IsNullOrWhiteSpace(practice.Ort))
+            {
+                address += "\r\n\r\nPostadresse unvollständig. Bitte vor dem Versand ergänzen.";
+            }
+            DocumentSelectionWindow form = DocumentSelectionWindow.ForPostal(TaskCatalog.DocumentsColor, draft.Files, address, draft.Days, draft.Plan?.Reminder != null);
+            if (await ShowOverContactHistoryAsync(form) != DialogResult.Ok) return;
+
+            PostalDocumentReminder reminder = new(DateTime.Today.AddDays(form.Days), practice.Name, address,
+                form.Files.Select(file => file.Name).ToArray());
+            if (form.ExportCalendar)
+            {
+                draft.Plan = DocumentDispatchMail.PreparePostal(_settings.Load().Mail, reminder);
+                draft.Files = form.Files.ToList();
+                draft.Days = form.Days;
+                await SendAsync(task, draft, ActionButtons.Single(button => ButtonText(button) == SendAction));
+                return;
+            }
+
+            using (FileStream dispatchLock = _tasks.LockDocumentDispatch())
+            {
+                _tasks.CompleteDocumentDispatch(task, draft.Saved, reminder.CreateTask(task));
+            }
+            _drafts.Remove(task.Id);
+            LoadData();
+            await Dialogs.ShowAsync(this, $"Die Aufgabe „{PostalDocumentReminder.Title}“ ist für den {reminder.Date:dd.MM.yyyy} angelegt.",
+                "Unterlagenversand");
+        }
+
+        private void ResetDraft(PracticeTask task, DocumentDraft draft)
+        {
+            if (draft.Plan?.CanReset == false) return;
+            if (draft.Saved.Length > 0)
+            {
+                using FileStream dispatchLock = _tasks.LockDocumentDispatch();
+                _tasks.SaveDocumentDispatch(task.Id, draft.Saved, "");
+            }
+            _drafts.Remove(task.Id);
+        }
+
+        private async Task SendAsync(PracticeTask task, DocumentDraft draft, Button button)
+        {
+            if (draft.Plan is not { } plan) return;
+            PracticeEntry practice = RequirePractice();
+            MailSettings settings = _settings.Load().Mail;
+            try
+            {
+                SetBusy(true);
+                button.Content = "Sende …";
+                DocumentDispatchSender sender = new(_tasks, _history);
+                if (!await sender.SendAsync(task, practice, settings, plan, draft.Saved, ConfirmDeliveryAsync,
+                    (part, progress) => Avalonia.Threading.Dispatcher.UIThread.Post(() => button.Content = progress.Phase == MailSendPhase.Waiting
+                        ? $"Weiter in {progress.SecondsUntilNext} s" : $"Mail {part.Number}/{plan.Parts.Count}")))
+                {
+                    return;
+                }
+                _drafts.Remove(task.Id);
+                LoadData();
+                string text = plan.Reminder is { } reminder
+                    ? $"Kalender und Checkliste wurden an {plan.RecipientAddress} gesendet. Die Aufgabe „Postversand prüfen“ ist für den {reminder.Date:dd.MM.yyyy} angelegt."
+                    : $"{plan.Parts.Count} {(plan.Parts.Count == 1 ? "Mail wurde" : "Mails wurden")} an {plan.RecipientAddress} gesendet.";
+                await Dialogs.ShowAsync(this, text, "Unterlagenversand");
+            }
+            finally
+            {
+                button.Content = SendAction;
+                SetBusy(false);
+                if (CurrentTask?.Id == task.Id)
+                {
+                    ReloadSavedDraft(task, draft);
+                }
+            }
+        }
+
+        private PracticeEntry RequirePractice() =>
+            CurrentPractice ?? throw new InvalidOperationException("Für diese Aufgabe wurde keine Praxis gefunden.");
+
+        private DocumentDraft GetDraft(PracticeTask task)
+        {
+            if (!_drafts.TryGetValue(task.Id, out DocumentDraft? draft))
+            {
+                draft = new DocumentDraft();
+                ReloadSavedDraft(task, draft);
+                _drafts.Add(task.Id, draft);
+            }
+            return draft;
+        }
+
+        private void ReloadSavedDraft(PracticeTask task, DocumentDraft draft)
+        {
+            string saved = _tasks.LoadDocumentDispatch(task.Id);
+            if (saved.Length == 0)
+            {
+                if (draft.Saved.Length > 0) _drafts.Remove(task.Id);
+                return;
+            }
+            DocumentDispatchPlan plan = JsonSerializer.Deserialize<DocumentDispatchPlan>(saved)
+                ?? throw new InvalidOperationException("Der gespeicherte Versand konnte nicht gelesen werden.");
+            draft.Plan = plan;
+            draft.Saved = saved;
+        }
+
+        private void ShowDraft()
+        {
+            ActionEditor.IsReadOnly = true;
+            DocumentDraft? draft = null;
+            string preview = "";
+            if (CurrentTask is { } task)
+            {
+                try
+                {
+                    draft = GetDraft(task);
+                    preview = BuildPreview(draft);
+                }
+                catch (Exception error)
+                {
+                    preview = "Der Versandentwurf konnte nicht geöffnet werden.\r\n" + error.Message;
+                }
+            }
+
+            bool editable = draft != null && draft.Saved.Length == 0;
+            foreach (Button button in ActionButtons)
+            {
+                button.IsEnabled = ButtonText(button) switch
+                {
+                    SendAction => draft?.Plan != null,
+                    ResetAction => draft != null && draft.Plan?.CanReset != false,
+                    _ => editable
+                };
+            }
+            SelectAction(draft?.Plan is { } plan ? plan.Reminder == null ? MailAction : PostAction : "");
+            ActionEditor.Text = preview;
+            ActionEditor.CaretIndex = 0;
+        }
+
+        private static string BuildPreview(DocumentDraft draft)
+        {
+            if (draft.Plan is not { } plan)
+            {
+                return draft.Files.Count == 0 ? "" : "Ausgewählte Dateien\r\n" +
+                    string.Join("\r\n", draft.Files.Select(file => "- " + file.Name));
+            }
+
+            if (plan.Reminder is { } reminder)
+            {
+                return "Kalendereintrag und Checkliste vorbereitet\r\n" +
+                    $"An: {plan.RecipientAddress}\r\nErinnerung am {reminder.Date:dd.MM.yyyy}\r\n\r\n" + reminder.ToText();
+            }
+            return string.Join("\r\n\r\n", plan.Parts.Select(part =>
+                (plan.Parts.Count > 1 ? $"Mail {part.Number}/{plan.Parts.Count}\r\n" : "") +
+                (part.State == DocumentMailState.Sent ? "Bereits gesendet\r\n" :
+                    part.State == DocumentMailState.Sending ? "Zustellung noch unklar\r\n" : "") +
+                $"An: {plan.RecipientAddress}\r\nBetreff: {part.Subject}\r\n\r\n{part.Body}"));
+        }
+
+        private void SetBusy(bool busy)
+        {
+            _busy = busy;
+            ContentPanel.IsEnabled = !busy;
+            BottomActionPanel.IsEnabled = !busy;
+        }
+
+        private sealed class DocumentDraft
+        {
+            internal List<DocumentFile> Files { get; set; } = new();
+            internal int Days { get; set; } = DefaultReminderDays;
+            internal DocumentDispatchPlan? Plan { get; set; }
+            internal string Saved { get; set; } = "";
+        }
+    }
+}

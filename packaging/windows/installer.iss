@@ -1,4 +1,4 @@
-; Inno-Setup-Skript für TherapieTerminPlaner. Wird von build-windows.ps1 aufgerufen.
+; Inno-Setup-Skript für TherapiePlanner. Wird von build-windows.ps1 aufgerufen.
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
@@ -9,7 +9,7 @@ AppName=Therapie Planner
 AppVersion={#AppVersion}
 AppVerName=Therapie Planner {#AppVersion}
 AppPublisher=butalive666 et al.
-DefaultDirName={autopf}\TherapieTerminPlaner
+DefaultDirName={autopf}\TherapiePlanner
 DefaultGroupName=Therapie Planner
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -17,9 +17,9 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
-OutputBaseFilename=TherapieTerminPlaner-{#AppVersion}-Windows-x64-Setup
-SetupIconFile={#RootDir}\src\TherapieTerminPlaner.Desktop\Assets\app.ico
-UninstallDisplayIcon={app}\TherapieTerminPlaner.exe
+OutputBaseFilename=TherapiePlanner-{#AppVersion}-Windows-x64-Setup
+SetupIconFile={#RootDir}\src\TherapiePlanner.Desktop\Assets\app.ico
+UninstallDisplayIcon={app}\TherapiePlanner.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -33,9 +33,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; Programmdateien und Verknüpfungen der Versionen bis 2.0.3 (damals TherapieTerminPlaner.exe)
+Type: files; Name: "{app}\TherapieTerminPlaner*"
+Type: files; Name: "{autodesktop}\TherapieTerminPlaner.lnk"
+Type: files; Name: "{autoprograms}\TherapieTerminPlaner.lnk"
+
 [Icons]
-Name: "{autoprograms}\Therapie Planner"; Filename: "{app}\TherapieTerminPlaner.exe"
-Name: "{autodesktop}\Therapie Planner"; Filename: "{app}\TherapieTerminPlaner.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Therapie Planner"; Filename: "{app}\TherapiePlanner.exe"
+Name: "{autodesktop}\Therapie Planner"; Filename: "{app}\TherapiePlanner.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\TherapieTerminPlaner.exe"; Description: "{cm:LaunchProgram,Therapie Planner}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\TherapiePlanner.exe"; Description: "{cm:LaunchProgram,Therapie Planner}"; Flags: nowait postinstall skipifsilent
