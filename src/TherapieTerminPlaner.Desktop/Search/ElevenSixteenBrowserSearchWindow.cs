@@ -42,11 +42,7 @@ namespace TherapieTerminPlaner
             MinHeight = 620;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-            _session.LogAdded += line => Dispatcher.UIThread.Post(() =>
-            {
-                _log.Text += line + Environment.NewLine;
-                _log.CaretIndex = _log.Text.Length;
-            });
+            _session.LogAdded += QueueLogLine;
             _session.StatusChanged += _ => Dispatcher.UIThread.Post(() => _useResults.IsEnabled = _session.CollectedCount > 0 && allowManualControls);
             _session.ProgressChanged += (percent, text) => Dispatcher.UIThread.Post(() => SetProgress(percent, text));
             _savePage.Click += async (_, _) =>
@@ -113,6 +109,29 @@ namespace TherapieTerminPlaner
             SetButtonsEnabled(allowManualControls);
         }
 
+        // Protokollzeilen werden gesammelt und gebündelt angezeigt. Bei 50 Treffern kommen sonst
+        // Hunderte Einzelaktualisierungen, die das Fenster spürbar ausbremsen.
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingLog = new();
+        private readonly System.Text.StringBuilder _logBuffer = new();
+        private int _logFlushQueued;
+        private const int MaxLogCharacters = 400_000;
+
+        private void QueueLogLine(string line)
+        {
+            _pendingLog.Enqueue(line);
+            if (Interlocked.Exchange(ref _logFlushQueued, 1) == 0)
+                Dispatcher.UIThread.Post(FlushLog, DispatcherPriority.Background);
+        }
+
+        private void FlushLog()
+        {
+            Interlocked.Exchange(ref _logFlushQueued, 0);
+            while (_pendingLog.TryDequeue(out string? line)) _logBuffer.AppendLine(line);
+            if (_logBuffer.Length > MaxLogCharacters) _logBuffer.Remove(0, _logBuffer.Length - MaxLogCharacters);
+            _log.Text = _logBuffer.ToString();
+            _log.CaretIndex = _log.Text.Length;
+        }
+
         public void ResetCompletion() => _completion = new TaskCompletionSource<DialogResult>();
         public Task<DialogResult> WaitForCompletionAsync() => _completion.Task;
         public void AppendExternalLog(string message) => _session.AppendLog(message);
@@ -120,7 +139,7 @@ namespace TherapieTerminPlaner
         public void ClearLog()
         {
             _session.ClearLog();
-            Dispatcher.UIThread.Post(() => _log.Text = "");
+            Dispatcher.UIThread.Post(() => { _logBuffer.Clear(); _log.Text = ""; });
         }
 
         public Task StartAutomationAsync() => RunGuardedAsync(_session.RunAutomationAsync);

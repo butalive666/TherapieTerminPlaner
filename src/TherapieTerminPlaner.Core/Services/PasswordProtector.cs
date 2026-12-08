@@ -151,11 +151,24 @@ namespace TherapieTerminPlaner
         private static void WriteKeyToFile(string encoded)
         {
             Directory.CreateDirectory(AppPaths.DataFolderPath);
-            File.WriteAllText(KeyFilePath, encoded);
-            if (!OperatingSystem.IsWindows())
+            if (OperatingSystem.IsWindows())
             {
-                File.SetUnixFileMode(KeyFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                File.WriteAllText(KeyFilePath, encoded);
+                return;
             }
+
+            // Datei direkt mit Rechten 600 anlegen, damit sie zu keinem Zeitpunkt für andere lesbar ist.
+            FileStreamOptions options = new()
+            {
+                Mode = FileMode.Create,
+                Access = FileAccess.Write,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            };
+            using (StreamWriter writer = new(KeyFilePath, Encoding.UTF8, options))
+            {
+                writer.Write(encoded);
+            }
+            File.SetUnixFileMode(KeyFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
 
         private static string? ReadKeyFromSystemStore()
@@ -177,7 +190,11 @@ namespace TherapieTerminPlaner
         {
             if (OperatingSystem.IsMacOS())
             {
-                return RunTool("security", new[] { "add-generic-password", "-U", "-s", KeyService, "-a", KeyAccount, "-w", encoded }, null) != null;
+                // Der Schlüssel wird über die Standardeingabe übergeben ("security -i"), damit er nicht
+                // in der Prozessliste (Kommandozeile) für andere Programme sichtbar ist.
+                RunTool("security", new[] { "-i" },
+                    $"add-generic-password -U -s {KeyService} -a {KeyAccount} -w {encoded}\n");
+                return RunTool("security", new[] { "find-generic-password", "-s", KeyService, "-a", KeyAccount, "-w" }, null)?.Trim() == encoded;
             }
 
             if (OperatingSystem.IsLinux())

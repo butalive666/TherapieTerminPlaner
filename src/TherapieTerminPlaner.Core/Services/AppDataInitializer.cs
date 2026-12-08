@@ -10,11 +10,29 @@ namespace TherapieTerminPlaner
             Directory.CreateDirectory(AppPaths.TemplateFolderPath);
             Directory.CreateDirectory(AppPaths.PracticeDataRootPath);
             Directory.CreateDirectory(AppPaths.LogsFolderPath);
+            RestrictToCurrentUser(AppPaths.DataFolderPath);
 
             CopyIfMissing(AppPaths.SettingsFilePath, FindLegacyFile("settings.json"));
             CopyIfMissing(AppPaths.MailAnalysisRulesFilePath, FindLegacyFile(Path.Combine("Rules", "MailAnalysisRules.json")));
             CopyIfMissing(AppPaths.MailAnalysisRulesFilePath, FindLegacyFile("MailAnalysisRules.json"));
             CopyTemplateFilesIfMissing();
+        }
+
+        /// <summary>
+        /// Unter macOS und Linux ist der Datenordner nur für den eigenen Benutzer lesbar (700).
+        /// Er enthält Praxisdaten, Mailverläufe und Gesundheitsbezüge. Windows schützt %APPDATA% bereits pro Benutzer.
+        /// </summary>
+        private static void RestrictToCurrentUser(string folder)
+        {
+            if (OperatingSystem.IsWindows()) return;
+            try
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Rechte konnten nicht gesetzt werden (z. B. Netzlaufwerk); der Start wird nicht verhindert.
+            }
         }
 
         private static void CopyIfMissing(string targetPath, string legacyPath)

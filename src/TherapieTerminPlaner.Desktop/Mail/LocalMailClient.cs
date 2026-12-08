@@ -62,12 +62,31 @@ namespace TherapieTerminPlaner
 
             string folder = Path.Combine(Path.GetTempPath(), "TherapieTerminPlaner", "Mailentwuerfe");
             Directory.CreateDirectory(folder);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            DeleteOldDrafts(folder);
             string file = Path.Combine(folder, $"Entwurf-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.eml");
             message.Headers.Remove("X-Unsent");
             message.Headers.Add("X-Unsent", "1");
             message.WriteTo(file);
             Dialogs.OpenWithSystem(file);
             return true;
+        }
+
+        /// <summary>Entwürfe enthalten persönliche Angaben; ältere als zwei Tage werden entfernt.</summary>
+        private static void DeleteOldDrafts(string folder)
+        {
+            foreach (string draft in Directory.EnumerateFiles(folder, "Entwurf-*.eml"))
+            {
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(draft) < DateTime.UtcNow.AddDays(-2)) File.Delete(draft);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // Ein gerade geöffneter Entwurf bleibt bis zum nächsten Mal liegen.
+                }
+            }
         }
 
         private static string BuildMailto(MimeMessage message)

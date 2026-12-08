@@ -297,6 +297,7 @@ namespace TherapieTerminPlaner
         {
             SmtpClient client = new() { Timeout = 20000 };
             SecureSocketOptions options = GetSmtpSocketOptions(settings);
+            EnsureEncryptedOrLocal(settings.SmtpHost, options, "SMTP");
             string stage = "SMTP-Verbindungsaufbau";
             try
             {
@@ -426,6 +427,23 @@ namespace TherapieTerminPlaner
             await imapClient.DisconnectAsync(true);
             MailDiagnostics.Write(MailDebugArea.Empfang, $"{messages.Count} ungelesene Nachricht(en) abgerufen.");
             return messages;
+        }
+
+        /// <summary>
+        /// Zugangsdaten und Mailinhalte dürfen nur verschlüsselt übertragen werden (BSI TR-02102-2).
+        /// Unverschlüsselt ist nur ein Server auf diesem Rechner erlaubt, etwa ein lokaler Testserver.
+        /// </summary>
+        internal static void EnsureEncryptedOrLocal(string host, SecureSocketOptions options, string protocol)
+        {
+            if (options != SecureSocketOptions.None) return;
+            string normalized = (host ?? "").Trim().ToLowerInvariant();
+            bool isLocal = normalized is "localhost" or "127.0.0.1" or "::1" or "[::1]";
+            if (!isLocal)
+            {
+                throw new InvalidOperationException(
+                    $"{protocol}: Unverschlüsselte Verbindungen zu {host} sind aus Sicherheitsgründen gesperrt. " +
+                    "Bitte aktiviere SSL/TLS bzw. STARTTLS in den Mail-Einstellungen.");
+            }
         }
 
         public SecureSocketOptions GetSmtpSocketOptions(MailSettings mailSettings)
@@ -573,6 +591,7 @@ namespace TherapieTerminPlaner
         {
             ImapClient client = new() { Timeout = 15000 };
             SecureSocketOptions options = GetImapSocketOptions(settings);
+            EnsureEncryptedOrLocal(settings.ImapHost, options, "IMAP");
             string stage = "IMAP-Verbindungsaufbau";
             try
             {

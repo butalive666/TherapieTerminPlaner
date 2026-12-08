@@ -7,18 +7,17 @@ namespace TherapieTerminPlaner
 {
     public class OpenStreetMapSearchProvider : ISearchProvider
     {
-        private readonly HttpClient _httpClient;
+        // Ein gemeinsamer HttpClient für alle Suchen: vermeidet neue Verbindungen und offene Sockets je Suche.
+        private static readonly HttpClient SharedClient = CreateClient();
+        private readonly HttpClient _httpClient = SharedClient;
 
         public string Name => "OpenStreetMap";
 
-        public OpenStreetMapSearchProvider()
+        private static HttpClient CreateClient()
         {
-            _httpClient = new HttpClient
-            {
-                Timeout = TimeSpan.FromSeconds(70)
-            };
-
-            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("TherapieTerminPlaner/1.0 (local desktop search)");
+            HttpClient client = new() { Timeout = TimeSpan.FromSeconds(70) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TherapiePlanner/2.0 (local desktop search)");
+            return client;
         }
 
         public async Task<SearchProviderResult> SearchAsync(OnlineSearchRequest request, CancellationToken cancellationToken)

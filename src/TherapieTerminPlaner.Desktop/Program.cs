@@ -7,6 +7,8 @@ namespace TherapieTerminPlaner
         [STAThread]
         public static int Main(string[] args)
         {
+            // Die Suchauswertung nutzt viele verschiedene Regex-Muster; der Standard-Cache (15) reicht dafür nicht.
+            System.Text.RegularExpressions.Regex.CacheSize = 128;
             try
             {
                 LocalDataReset.OpenSession();

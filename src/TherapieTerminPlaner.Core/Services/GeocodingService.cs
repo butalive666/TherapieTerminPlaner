@@ -7,19 +7,25 @@ namespace TherapieTerminPlaner
 {
     public class GeocodingService
     {
-        private readonly HttpClient _httpClient;
+        // Ein gemeinsamer HttpClient für alle Instanzen: vermeidet neue Verbindungen je Suche.
+        private static readonly HttpClient SharedClient = CreateClient();
+        // Nominatim erlaubt höchstens eine Anfrage pro Sekunde, deshalb gilt die Wartezeit für alle Instanzen gemeinsam.
+        private static readonly SemaphoreSlim RateLimitGate = new(1, 1);
+        private static DateTime _lastRequestAt = DateTime.MinValue;
+
+        private readonly HttpClient _httpClient = SharedClient;
         private readonly string _cacheFilePath;
         private readonly Dictionary<string, GeocodingResult> _cache = new(StringComparer.OrdinalIgnoreCase);
-        private DateTime _lastRequestAt = DateTime.MinValue;
+
+        private static HttpClient CreateClient()
+        {
+            HttpClient client = new() { Timeout = TimeSpan.FromSeconds(12) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TherapiePlanner/2.0 (local desktop search)");
+            return client;
+        }
 
         public GeocodingService()
         {
-            _httpClient = new HttpClient
-            {
-                Timeout = TimeSpan.FromSeconds(12)
-            };
-
-            _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("TherapieTerminPlaner/1.0 (local desktop search)");
             _cacheFilePath = AppPaths.GeocodingCacheFilePath;
             LoadCache();
         }
@@ -38,16 +44,23 @@ namespace TherapieTerminPlaner
                 return cachedResult;
             }
 
-            await RateLimitAsync(cancellationToken);
-
             string url =
                 "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=de&q=" +
                 Uri.EscapeDataString(query.Trim());
 
-            using HttpResponseMessage response = await _httpClient.GetAsync(url, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            string json = await response.Content.ReadAsStringAsync(cancellationToken);
+            string json;
+            await RateLimitGate.WaitAsync(cancellationToken);
+            try
+            {
+                await RateLimitAsync(cancellationToken);
+                using HttpResponseMessage response = await _httpClient.GetAsync(url, cancellationToken);
+                response.EnsureSuccessStatusCode();
+                json = await response.Content.ReadAsStringAsync(cancellationToken);
+            }
+            finally
+            {
+                RateLimitGate.Release();
+            }
             using JsonDocument document = JsonDocument.Parse(json);
 
             JsonElement first = document.RootElement.EnumerateArray().FirstOrDefault();
@@ -109,7 +122,7 @@ namespace TherapieTerminPlaner
             return candidate;
         }
 
-        private async Task RateLimitAsync(CancellationToken cancellationToken)
+        private static async Task RateLimitAsync(CancellationToken cancellationToken)
         {
             TimeSpan elapsed = DateTime.UtcNow - _lastRequestAt;
 
