@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Therapie Planner
+GenericName=Therapieplatzsuche
+Comment=Therapieplätze finden und Termine planen
+Exec=@EXEC@
+Icon=therapieplanner
+Terminal=false
+Categories=Office;Utility;
+StartupWMClass=TherapiePlanner

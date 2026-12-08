@@ -1,29 +1,269 @@
-.vs/
-.agents/
-.codex/
-.aws/
-bin/
-obj/
+# =====================================================================
+# TherapiePlanner – .gitignore
+# =====================================================================
+
+# ---------------------------------------------------------------------
+# .NET / Build-Ausgaben
+# ---------------------------------------------------------------------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+[Ll]og/
+[Ll]ogs/
+publish/
 dist/
-__pycache__/
-*.user
+/build/
+artifacts/
+out/
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+!**/[Pp]ackages/build/
+project.lock.json
+project.fragment.lock.json
+*.nuget.props
+*.nuget.targets
+*.dll.config
+*.pdb
+*.mdb
+*.ilk
+*.exp
+*.tlog
+*.binlog
+msbuild.log
+msbuild.err
+msbuild.wrn
+TestResults/
+[Tt]est[Rr]esult*/
+coverage/
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+*.trx
+BenchmarkDotNet.Artifacts/
+
+# Playwright (Browser-Downloads und Testberichte)
+.playwright/
+playwright-report/
+test-results/
+ms-playwright/
+
+# ---------------------------------------------------------------------
+# GitHub Actions
+# Der Ordner wird ignoriert, damit lokale Änderungen an den Workflows nicht versehentlich
+# mitkommen. Bereits versionierte Dateien (release.yml, dependabot.yml) bleiben trotzdem im
+# Repository; neue Dateien dort mit "git add -f" hinzufügen.
+# ---------------------------------------------------------------------
+.github/
+# Lokale Runner bzw. "act" (GitHub Actions lokal ausführen)
+actions-runner/
+_work/
+.actrc
+.secrets
+
+# ---------------------------------------------------------------------
+# Visual Studio / Rider / VS Code / weitere Editoren
+# ---------------------------------------------------------------------
+.vs/
 *.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.rsuser
+*.ncrunch*
+_ReSharper*/
+*.DotSettings.user
+.idea/
+*.iml
+*.ipr
+*.iws
+.fleet/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.history/
+.zed/
+.cursor/
+.windsurf/
+.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+nbproject/
+*.swp
+*.swo
+*~
+\#*\#
+.\#*
+*.orig
+*.rej
+*.bak
+*.tmp
+*.temp
+
+# ---------------------------------------------------------------------
+# KI-Assistenten und Agenten (lokale Einstellungen, Verläufe, Caches)
+# ---------------------------------------------------------------------
+.claude/
+CLAUDE.local.md
+.cursorignore.local
+.cursor-server/
+.aider*
+.continue/
+.codeium/
+.copilot/
+.github/copilot-instructions.local.md
+.tabnine/
+.codegpt/
+.cody/
+.sourcegraph/
+.windsurfrules.local
+.gemini/
+.codex/
+.roo/
+.cline/
+.clinerules.local
+.kilocode/
+.amazonq/
+.q/
+.openhands/
+.devin/
+.ai/
+.llm/
+*.aider.chat.history.md
+*.aider.input.history
+
+# ---------------------------------------------------------------------
+# Umgebungsvariablen, Zugangsdaten, lokale Konfiguration
+# ---------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+*.env
+.envrc
+.direnv/
+secrets.json
+secrets.*.json
+appsettings.Development.json
+appsettings.Local.json
+appsettings.*.local.json
+*.local.json
+local.settings.json
+launchSettings.local.json
 *.pfx
 *.p12
 *.pem
 *.key
-.env
-.env.*
+*.crt
+*.cer
+*.snk
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+credentials*
+*.credentials
+*.secret
+*.secrets
+.netrc
+.npmrc
+.pypirc
+nuget.config.local
+
+# ---------------------------------------------------------------------
+# Laufzeitdaten der App (gehören in den Benutzerordner, nie ins Repo)
+# ---------------------------------------------------------------------
 settings.json
-mailhistory.json*
+!.vscode/settings.json
+mailhistory.json
 geocoding-cache.json
-praxis-passwoerter.json
-suchenden-passwort.txt
+.data-session.lock
 *.db
+*.db-journal
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite3
+*.log
+Practices/
+Mailentwuerfe/
+*.eml
+*.ics
+kv-seite-*.html
+116117-*.log
+
+# ---------------------------------------------------------------------
+# Demo-, Beispiel- und Testdaten
+# ---------------------------------------------------------------------
+demo/
+[Dd]emo[Dd]ata/
+sample-data/
+[Ss]amples/local/
+testdata/local/
+*.demo.*
+*-demo.*
+*_demo.*
+*.sample.local.*
+*.csv
+!**/Templates/*.csv
+*.xlsx
+*.xls
+*.pdf
+!docs/**/*.pdf
+
+# ---------------------------------------------------------------------
+# Betriebssystem-Dateien
+# ---------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+.directory
+.Trash-*
+.nfs*
+
+# ---------------------------------------------------------------------
+# Archive und Pakete
+# ---------------------------------------------------------------------
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+*.tgz
+*.dmg
+*.msi
+*.AppImage
+
+# Aus der Version 1.x übernommen
+.agents/
+.aws/
+__pycache__/
+mailhistory.json*
+praxis-passwoerter.json
+suchenden-passwort.txt
 *.sqlite3
 *.sqlite3-shm
 *.sqlite3-wal
-*.log
 Tools/PraxisSimulator/status/
