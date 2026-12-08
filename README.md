@@ -58,7 +58,7 @@ Alle Pakete auf einmal erzeugt die GitHub Action (siehe unten).
 
 ### Automatisches Release über GitHub Actions
 
-`.github/workflows/release.yml` baut nach jedem Push auf die Branches `2.0.0` oder `2.0-crossplatform` alle Pakete auf echten
+`.github/workflows/release.yml` baut nach jedem Push auf die Branches `2.0.0` oder `2.0.2` alle Pakete auf echten
 Windows-, macOS- und Linux-Rechnern von GitHub und veröffentlicht sie als neues Release. Die Version in der Desktop-Projektdatei
 gilt für die Anwendung, die Paketnamen und den Tag. Erhöhe sie vor dem Release-Push. Der Workflow meldet bereits verwendete Tags vor dem Paketbau.
 Reine Änderungen an `.md`-Dateien lösen keinen Build aus. Starte den Workflow bei Bedarf über Actions → „Build und Release“ → „Run workflow“.
