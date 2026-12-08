@@ -86,7 +86,9 @@ namespace TherapieTerminPlaner
         {
             string normalizedColumnName = NormalizeCsvHeader(columnName);
             if (!headerIndex.TryGetValue(normalizedColumnName, out int index) || index < 0 || index >= fields.Length) return "";
-            return fields[index]?.Trim() ?? "";
+            string value = fields[index]?.Trim() ?? "";
+            // Beim Export vorangestelltes Hochkomma (Schutz vor Formeln) wieder entfernen.
+            return value.Length > 1 && value[0] == '\'' && FormulaStart(value[1]) ? value[1..] : value;
         }
 
         private static string NormalizeCsvHeader(string header)
@@ -127,9 +129,17 @@ namespace TherapieTerminPlaner
             File.WriteAllLines(filePath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         }
 
+        private static bool FormulaStart(char c) => c is '=' or '+' or '-' or '@' or '\t' or '\r';
+
         private static string EscapeCsv(string value)
         {
             value ??= "";
+            // Schutz vor CSV-/Formel-Injection: Daten aus Websuchen könnten sonst in Excel oder LibreOffice
+            // als Formel ausgeführt werden (z. B. "=HYPERLINK(...)"). Ein Hochkomma macht sie zu Text.
+            if (value.Length > 0 && FormulaStart(value[0]) && !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+            {
+                value = "'" + value;
+            }
             bool mustQuote = value.Contains(';') || value.Contains('"') || value.Contains('\r') || value.Contains('\n');
             value = value.Replace("\"", "\"\"");
             return mustQuote ? "\"" + value + "\"" : value;
