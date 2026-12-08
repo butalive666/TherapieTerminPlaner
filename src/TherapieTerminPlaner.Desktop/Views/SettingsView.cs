@@ -32,7 +32,7 @@ namespace TherapieTerminPlaner
         private string _currentTemplateKey = TemplateFirstContactKey;
 
         // Mail
-        private readonly ComboBox _provider = new() { ItemsSource = new[] { "GMX", "Benutzerdefiniert" }, HorizontalAlignment = HorizontalAlignment.Stretch };
+        private readonly ComboBox _provider = new() { ItemsSource = ProviderNames, HorizontalAlignment = HorizontalAlignment.Stretch };
         private readonly TextBox _displayName = new();
         private readonly TextBox _email = new();
         private readonly TextBox _userName = new();
@@ -204,9 +204,16 @@ namespace TherapieTerminPlaner
         private void BuildUi()
         {
             // --- Mail ---
-            Grid passwordRow = Ui.Grid("Auto", "*,Auto");
+            Grid passwordRow = Ui.Grid("Auto,Auto", "*,Auto");
             passwordRow.Add(_password);
             passwordRow.Add(_showPassword, 0, 1).Margin = new Thickness(8, 0, 0, 0);
+            TextBlock passwordHint = Ui.Text(OperatingSystem.IsWindows()
+                    ? "🔒 Das Passwort wird verschlüsselt gespeichert (Windows-Datenschutz, nur für dein Benutzerkonto lesbar)."
+                    : "🔒 Das Passwort wird verschlüsselt gespeichert (AES-256, Schlüssel im Schlüsselbund des Systems).",
+                foreground: Ui.GrayText);
+            passwordHint.FontSize = 12;
+            passwordHint.Margin = new Thickness(0, 4, 0, 0);
+            passwordRow.Add(passwordHint, 1, 0, columnSpan: 2);
 
             Grid imap = Form(("Server", _imapHost), ("Port", _imapPort), ("", _imapSsl));
             Grid smtp = Form(("Server", _smtpHost), ("Port", _smtpPort), ("", _smtpTls));
@@ -415,7 +422,7 @@ namespace TherapieTerminPlaner
             _themeMode.SelectedItem = _settings.ThemeMode is "Hell" or "Dunkel" ? _settings.ThemeMode : "System";
             _closeBehavior.SelectedIndex = _settings.CloseBehavior switch { "Hintergrund" => 1, "Beenden" => 2, _ => 0 };
             UpdateRequiredMarkers();
-            _provider.SelectedItem = mail.Provider is "GMX" or "Benutzerdefiniert" ? mail.Provider : "GMX";
+            _provider.SelectedItem = ProviderNames.Contains(mail.Provider) ? mail.Provider : "GMX";
             _displayName.Text = mail.DisplayName;
             _email.Text = mail.EmailAddress;
             _calendarRecipient.Text = mail.CalendarExportRecipient;
@@ -521,13 +528,26 @@ namespace TherapieTerminPlaner
 
         private void UpdateMailDelayLabel() => _mailDelayLabel.Text = $"{(int)_mailDelay.Value} Sekunden";
 
+        /// <summary>Serverdaten bekannter Anbieter (IMAP mit SSL auf 993, SMTP mit STARTTLS auf 587).</summary>
+        private static readonly Dictionary<string, (string Imap, string Smtp)> KnownProviders = new()
+        {
+            ["GMX"] = ("imap.gmx.net", "mail.gmx.net"),
+            ["WEB.DE"] = ("imap.web.de", "smtp.web.de"),
+            ["T-Online"] = ("secureimap.t-online.de", "securesmtp.t-online.de"),
+            ["Gmail"] = ("imap.gmail.com", "smtp.gmail.com"),
+            ["Posteo"] = ("posteo.de", "posteo.de"),
+            ["Strato"] = ("imap.strato.de", "smtp.strato.de")
+        };
+
+        private static readonly string[] ProviderNames = KnownProviders.Keys.Append("Benutzerdefiniert").ToArray();
+
         private void ApplyProviderDefaults()
         {
-            if (_provider.SelectedItem as string != "GMX") return;
-            _imapHost.Text = "imap.gmx.net";
+            if (_provider.SelectedItem is not string name || !KnownProviders.TryGetValue(name, out var servers)) return;
+            _imapHost.Text = servers.Imap;
             _imapPort.Value = 993;
             _imapSsl.IsChecked = true;
-            _smtpHost.Text = "mail.gmx.net";
+            _smtpHost.Text = servers.Smtp;
             _smtpPort.Value = 587;
             _smtpTls.IsChecked = true;
             if (string.IsNullOrWhiteSpace(_userName.Text)) _userName.Text = Trim(_email);
