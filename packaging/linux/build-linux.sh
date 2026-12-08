@@ -36,7 +36,7 @@ Architecture: amd64
 Installed-Size: $SIZE
 Depends: libc6, libfontconfig1, libice6, libsm6, libx11-6, libxext6, libxrandr2, libxi6, libxcursor1
 Recommends: libsecret-tools, xdg-utils
-Maintainer: TherapieTerminPlaner <noreply@example.invalid>
+Maintainer: Therapie Planner <noreply@example.invalid>
 Description: Therapieplätze finden und Termine planen
  Plattformunabhängige Desktop-App zur Organisation der Therapieplatzsuche:
  Online-Suche, Mailvorlagen, Aufgaben und Kalender.

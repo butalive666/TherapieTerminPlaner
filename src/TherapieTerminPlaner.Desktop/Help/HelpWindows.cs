@@ -135,7 +135,7 @@ namespace TherapieTerminPlaner
     {
         internal FirstStartHelpWindow(Action acknowledge) : base("Kurzhilfe zum ersten Start")
         {
-            HeaderLabel.Text = "Erste Schritte im TherapieTerminPlaner";
+            HeaderLabel.Text = "Erste Schritte mit Therapie Planner";
             MinWidth = 590;
             MinHeight = 470;
             Width = 770;

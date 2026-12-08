@@ -686,7 +686,7 @@ namespace TherapieTerminPlaner
                     SmtpHost = Trim(_smtpHost), SmtpPort = (int)(_smtpPort.Value ?? 587), SmtpUseStartTls = _smtpTls.IsChecked == true
                 };
                 await new MailService().SendMessageAsync(smtp, password, smtp.DisplayName, smtp.EmailAddress,
-                    "TherapieTerminPlaner - SMTP Testmail", "Dies ist eine automatische Testmail vom TherapieTerminPlaner.");
+                    "Therapie Planner - SMTP-Testmail", "Dies ist eine automatische Testmail von Therapie Planner.");
 
                 MailSettings imap = new()
                 {

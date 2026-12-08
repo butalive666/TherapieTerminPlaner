@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -50,40 +51,35 @@ namespace TherapieTerminPlaner
 
         public MainWindow()
         {
-            Title = "TherapieTerminPlaner";
+            Title = AppInfo.Name;
             Width = 1600;
             Height = 960;
             MinWidth = 1100;
             MinHeight = 700;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
-            // --- Werkzeugleiste ---
-            Button onlineSearch = ToolButton("Online-Suche");
-            Button settings = ToolButton("Einstellungen");
-            Button inboxButton = ToolButton("Posteingang");
-            Button outboxButton = ToolButton("Postausgang");
-            Button rawData = ToolButton("Rohdaten");
-            Button help = ToolButton("Hilfe");
-            Button feedback = ToolButton("Feedback & Kontakt");
-            Button updates = ToolButton("Nach Updates suchen");
-            Button versions = ToolButton("Version & Historie");
-            Button disclaimer = ToolButton("Disclaimer");
-            ToolTip.SetTip(help, "Hilfe zum aktuellen Bereich öffnen (F1)");
+            // --- Werkzeugleiste: drei Menüs statt vieler Einzelknöpfe ---
             _mailDebugButton = ToolButton("Mail-Debug");
             _mailDebugButton.IsVisible = false;
-
-            rawData.Click += (_, _) => OpenRawDataTab();
-            onlineSearch.Click += async (_, _) => await OpenOnlineSearchAsync();
-            settings.Click += (_, _) => OpenSettingsTab();
-            help.Click += (_, _) => HelpNavigation.Open(this, CurrentHelpTopic);
-            feedback.Click += async (_, _) => await new FeedbackContactWindow().ShowDialog(this);
-            versions.Click += async (_, _) => await new VersionHistoryWindow().ShowDialog(this);
-            disclaimer.Click += async (_, _) => await new DisclaimerWindow().ShowDialog(this);
-            updates.Click += async (_, _) => await new UpdateWindow(CanRestartForUpdate).ShowDialog(this);
             _mailDebugButton.Click += (_, _) => ShowMailDebugWindow();
 
+            Button planning = MenuButton("Therapie Planung",
+                ("Online-Suche", async () => await OpenOnlineSearchAsync()),
+                ("Rohdaten", () => { OpenRawDataTab(); return Task.CompletedTask; }),
+                ("Posteingang", () => { ShowMailTab(_inboxPage!); return Task.CompletedTask; }),
+                ("Postausgang", () => { ShowMailTab(_outboxPage!); return Task.CompletedTask; }));
+            Button settingsMenu = MenuButton("Einstellungen",
+                ("Einstellungen", () => { OpenSettingsTab(); return Task.CompletedTask; }),
+                ("Nach Updates suchen", async () => await new UpdateWindow(CanRestartForUpdate).ShowDialog(this)),
+                ("Version & Historie", async () => await new VersionHistoryWindow().ShowDialog(this)));
+            Button helpMenu = MenuButton("Hilfe",
+                ("Hilfe zum aktuellen Bereich (F1)", () => { HelpNavigation.Open(this, CurrentHelpTopic); return Task.CompletedTask; }),
+                ("Feedback & Kontakt", async () => await new FeedbackContactWindow().ShowDialog(this)),
+                ("Disclaimer", async () => await new DisclaimerWindow().ShowDialog(this)),
+                ("Über", async () => await new AboutWindow().ShowDialog(this)));
+
             WrapPanel toolbar = new() { Orientation = Orientation.Horizontal };
-            toolbar.Children.AddRange([onlineSearch, settings, inboxButton, outboxButton, rawData, help, feedback, updates, versions, _mailDebugButton, disclaimer]);
+            toolbar.Children.AddRange([planning, settingsMenu, helpMenu, _mailDebugButton]);
 
             Button themeToggle = ToolButton(Ui.IsDark ? "☀" : "☾");
             themeToggle.MinWidth = 40;
@@ -127,8 +123,6 @@ namespace TherapieTerminPlaner
             _inboxPage = CreateTab("Posteingang", "Posteingang", _inbox, closable: true);
             _sentPage = new TabItem { Header = "Gesendet", Content = _sentView };
             _outboxPage = CreateTab("Postausgang", "Postausgang", CreateOutboxContent(), closable: true);
-            inboxButton.Click += (_, _) => ShowMailTab(_inboxPage);
-            outboxButton.Click += (_, _) => ShowMailTab(_outboxPage);
 
             _tabs.Add(_dashboardPage);
             _tabs.Add(_tasksPage);
@@ -168,7 +162,7 @@ namespace TherapieTerminPlaner
                 Grid header = Ui.Grid("Auto", "Auto,*,Auto");
                 Image logo = new() { Source = WindowChrome.Logo, Width = 24, Height = 24, Margin = new Thickness(4, 0, 10, 0) };
                 header.Add(logo);
-                header.Add(Ui.Text("TherapieTerminPlaner", bold: true), 0, 1);
+                header.Add(Ui.Text(AppInfo.Name, bold: true), 0, 1);
                 header.Add(themeToggle, 0, 2);
                 root.Add(new Border { Background = Ui.HeaderBarBrush, Padding = new Thickness(8, 4), Child = header });
             }
@@ -233,6 +227,21 @@ namespace TherapieTerminPlaner
         {
             Button button = new() { Content = text };
             button.Classes.Add("toolbar");
+            return button;
+        }
+
+        /// <summary>Knopf in der Werkzeugleiste, der beim Klick ein Menü mit Unterpunkten öffnet.</summary>
+        private static Button MenuButton(string text, params (string Label, Func<Task> Action)[] items)
+        {
+            Button button = ToolButton(text + "  ▾");
+            MenuFlyout flyout = new() { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            foreach ((string label, Func<Task> action) in items)
+            {
+                MenuItem item = new() { Header = label };
+                item.Click += async (_, _) => await action();
+                flyout.Items.Add(item);
+            }
+            button.Flyout = flyout;
             return button;
         }
 

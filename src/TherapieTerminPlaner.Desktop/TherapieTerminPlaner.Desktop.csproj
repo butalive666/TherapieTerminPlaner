@@ -7,10 +7,10 @@
     <RootNamespace>TherapieTerminPlaner</RootNamespace>
     <AssemblyName>TherapieTerminPlaner</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.0.2</Version>
+    <Version>2.0.3</Version>
     <UpdateRepository Condition="'$(UpdateRepository)' == ''">$(GITHUB_REPOSITORY)</UpdateRepository>
-    <Product>TherapieTerminPlaner</Product>
-    <Company>TherapieTerminPlaner</Company>
+    <Product>Therapie Planner</Product>
+    <Company>butalive666 et al.</Company>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>

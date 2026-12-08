@@ -38,7 +38,7 @@ namespace TherapieTerminPlaner
             buttons.Children.Add(cancel);
 
             StackPanel content = new() { Spacing = 14, Margin = new Thickness(22), MaxWidth = 560 };
-            content.Children.Add(new TextBlock { Text = "Soll TherapieTerminPlaner im Hintergrund weiterlaufen oder komplett beendet werden?", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+            content.Children.Add(new TextBlock { Text = "Soll Therapie Planner im Hintergrund weiterlaufen oder komplett beendet werden?", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
             content.Children.Add(new TextBlock
             {
                 Text = OperatingSystem.IsLinux()

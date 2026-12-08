@@ -10,7 +10,7 @@ namespace TherapieTerminPlaner
     {
         public SplashWindow()
         {
-            Title = "TherapieTerminPlaner";
+            Title = AppInfo.Name;
             Width = 420;
             Height = 300;
             CanResize = false;
@@ -29,7 +29,7 @@ namespace TherapieTerminPlaner
             stack.Children.Add(logo);
             stack.Children.Add(new TextBlock
             {
-                Text = "TherapieTerminPlaner", FontSize = 22, FontWeight = FontWeight.SemiBold,
+                Text = AppInfo.Name, FontSize = 22, FontWeight = FontWeight.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center, Foreground = Ui.TextBrush, Margin = new Thickness(0, 6, 0, 0)
             });
             stack.Children.Add(new TextBlock

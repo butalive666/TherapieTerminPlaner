@@ -24,7 +24,7 @@ namespace TherapieTerminPlaner
         internal static readonly HelpSection[] FirstStart =
         [
             new("Entwicklungsversion und Praxispostfach",
-                "Der TherapieTerminPlaner befindet sich noch in der Entwicklung. Funktionen und Abläufe können sich ändern. " +
+                "Therapie Planner befindet sich noch in der Entwicklung. Funktionen und Abläufe können sich ändern. " +
                 "Lege dir möglichst eine eigene Adresse für die Therapiesuche an. " + MailProviderGuidance),
             new("Empfang und Versand einrichten",
                 "Wähle unter Einstellungen → Mail zuerst, wie Mails versendet werden. Mit Eigenes Postfach (IMAP/SMTP) verschickt die App Mails selbst. " +

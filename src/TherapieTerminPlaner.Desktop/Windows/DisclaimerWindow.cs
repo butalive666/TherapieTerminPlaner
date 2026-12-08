@@ -16,7 +16,7 @@ namespace TherapieTerminPlaner
 
             StackPanel sections = new() { Spacing = TaskSectionGap };
             sections.Children.Add(Section("Zur Therapiesuche",
-                "Der TherapieTerminPlaner hilft dir, bei der Suche nach einem Therapieplatz den Überblick zu behalten. " +
+                "Therapie Planner hilft dir, bei der Suche nach einem Therapieplatz den Überblick zu behalten. " +
                 "Er unterstützt dich dabei, passende Praxen auszuwählen, Anfragen vorzubereiten und bei Rückmeldungen dranzubleiben. " +
                 "Termine vereinbarst du direkt mit der Praxis. Ob ein Termin zustande kommt, hängt unter anderem von ihren freien Kapazitäten ab. " +
                 "Eine Termingarantie gibt es daher auch mit dem Planer nicht.\n\n" +

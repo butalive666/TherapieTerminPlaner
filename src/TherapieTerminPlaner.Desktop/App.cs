@@ -75,7 +75,7 @@ namespace TherapieTerminPlaner
         {
             if (_trayIcon != null) return;
             NativeMenu menu = new();
-            NativeMenuItem open = new("TherapieTerminPlaner öffnen");
+            NativeMenuItem open = new("Therapie Planner öffnen");
             open.Click += (_, _) => ShowFromTray();
             NativeMenuItem exit = new("Beenden");
             exit.Click += (_, _) => ExitApplication();
@@ -84,7 +84,7 @@ namespace TherapieTerminPlaner
             menu.Items.Add(exit);
             _trayIcon = new TrayIcon
             {
-                ToolTipText = "TherapieTerminPlaner läuft im Hintergrund",
+                ToolTipText = "Therapie Planner läuft im Hintergrund",
                 Menu = menu,
                 IsVisible = false
             };
@@ -138,7 +138,7 @@ namespace TherapieTerminPlaner
             {
                 if (StartupError != null)
                 {
-                    Window error = Dialogs.CreateMessageWindow(StartupError, "TherapieTerminPlaner", DialogIcon.Error, DialogButtons.Ok);
+                    Window error = Dialogs.CreateMessageWindow(StartupError, AppInfo.Name, DialogIcon.Error, DialogButtons.Ok);
                     desktop.MainWindow = error;
                 }
                 else

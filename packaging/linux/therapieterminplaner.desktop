@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=TherapieTerminPlaner
+Name=Therapie Planner
 GenericName=Therapieplatzsuche
 Comment=Therapieplätze finden und Termine planen
 Exec=@EXEC@

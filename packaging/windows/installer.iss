@@ -5,12 +5,12 @@
 
 [Setup]
 AppId={{7B0C2B8E-4E5B-4C6A-9E57-2F4C1D7A9B31}
-AppName=TherapieTerminPlaner
+AppName=Therapie Planner
 AppVersion={#AppVersion}
-AppVerName=TherapieTerminPlaner {#AppVersion}
-AppPublisher=TherapieTerminPlaner
+AppVerName=Therapie Planner {#AppVersion}
+AppPublisher=butalive666 et al.
 DefaultDirName={autopf}\TherapieTerminPlaner
-DefaultGroupName=TherapieTerminPlaner
+DefaultGroupName=Therapie Planner
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -34,8 +34,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\TherapieTerminPlaner"; Filename: "{app}\TherapieTerminPlaner.exe"
-Name: "{autodesktop}\TherapieTerminPlaner"; Filename: "{app}\TherapieTerminPlaner.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Therapie Planner"; Filename: "{app}\TherapieTerminPlaner.exe"
+Name: "{autodesktop}\Therapie Planner"; Filename: "{app}\TherapieTerminPlaner.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\TherapieTerminPlaner.exe"; Description: "{cm:LaunchProgram,TherapieTerminPlaner}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\TherapieTerminPlaner.exe"; Description: "{cm:LaunchProgram,Therapie Planner}"; Flags: nowait postinstall skipifsilent
